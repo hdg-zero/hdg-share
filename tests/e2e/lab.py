@@ -8,6 +8,7 @@ import hashlib
 import http.client
 import json
 import os
+import pwd
 import shutil
 import signal
 import socket
@@ -63,10 +64,19 @@ def as_user(command):
     return ["setpriv", f"--reuid={USER}", f"--regid={USER}", "--clear-groups", "--inh-caps=-all", *command]
 
 
+def ensure_user():
+    """D-Bus refuse un utilisateur inconnu du système, et l'image d'Arch n'en a aucun à ce numéro."""
+    try:
+        pwd.getpwuid(USER)
+    except KeyError:
+        run("useradd", f"--uid={USER}", "--user-group", "--no-create-home", "essai")
+
+
 class Networks:
     """Deux réseaux locaux. L'ordinateur est relié aux deux, chaque téléphone à un seul."""
 
     def __init__(self):
+        ensure_user()
         self.mark = f"hs{os.getpid()}"
         # Un disque monté par un essai doit être vu du service, déjà lancé.
         run("mount", "--make-rshared", "/")
@@ -127,13 +137,15 @@ class Desk:
     def __init__(self, kind, address, folder):
         script = Path(__file__).with_name("bureau.py")
         self.events = []
-        log = open(folder / f"{kind}.log", "ab")
+        journal = folder / f"{kind}.log"
+        log = open(journal, "ab")
         self.process = subprocess.Popen(
             as_user(["python3", str(script), kind, address]),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True,
         )
         threading.Thread(target=self._read, daemon=True).start()
-        until(lambda: self.events, what=f"bureau {kind}")
+        until(lambda: self.events or self.process.poll() is not None, what=f"bureau {kind}")
+        assert self.events, f"bureau {kind} arrêté : {journal.read_text()}"
 
     def _read(self):
         for line in self.process.stdout:

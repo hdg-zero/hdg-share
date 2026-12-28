@@ -5,4 +5,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 suite=${1:-e2e}
 [ $# -gt 0 ] && shift
-exec python3 -m pytest -q -p no:cacheprovider "tests/$suite" "$@"
+# Quand le banc lui-même est cassé, tout échoue : inutile d'attendre chaque essai.
+exec python3 -m pytest -q --maxfail=5 -p no:cacheprovider "tests/$suite" "$@"

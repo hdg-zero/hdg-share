@@ -81,7 +81,7 @@ class Desk:
 
     def open(self):
         self.window = self.lab.start("fenetre", [PROGRAM, "ui"])
-        until(self.shown, what="fenêtre")
+        until(self.shown, within=30, what="fenêtre")
         time.sleep(1)
 
     def keys(self, *keys):
