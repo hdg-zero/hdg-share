@@ -1,0 +1,55 @@
+name: Publication
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Vérifier la version
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          presente() {
+            grep -q "$2" "$1" || {
+              echo "::error file=$1::$1 n'annonce pas la version $version"
+              exit 1
+            }
+          }
+          presente Cargo.toml "^version = \"$version\"$"
+          presente packaging/PKGBUILD "^pkgver=$version$"
+          presente CHANGELOG.md "^## \[$version\] - "
+
+      # Pas de cache : une version publiée est toujours compilée de zéro.
+      - name: Paquet Arch
+        run: packaging/build.sh publication
+
+      - name: Sommes de contrôle
+        run: cd publication && sha256sum -- * > SHA256SUMS
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: publication/hdg-share-*
+
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v version="${GITHUB_REF_NAME#v}" \
+            '/^## \[/ { found = index($0, "[" version "]") } found && !/^## \[/' \
+            CHANGELOG.md | grep -v '^\[.*\]: ' > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md \
+            publication/*

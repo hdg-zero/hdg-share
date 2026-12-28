@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=hdg-share
+GenericName=Réception depuis le téléphone
+GenericName[en]=Receive from phone
+Comment=Recevoir les fichiers, liens et textes envoyés avec LocalSend
+Comment[en]=Receive files, links and text sent with LocalSend
+Exec=hdg-share ui
+Icon=hdg-share
+Terminal=false
+Categories=Network;FileTransfer;
+Keywords=localsend;téléphone;photo;partage;recevoir;phone;share;receive;
+StartupWMClass=hdg-share

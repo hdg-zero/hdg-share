@@ -1,0 +1,49 @@
+# Maintainer: hdg-zero <hdg-zero@pm.me>
+pkgname=hdg-share
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Reçoit les fichiers, liens et textes envoyés depuis un téléphone avec LocalSend"
+arch=('x86_64' 'aarch64')
+url="https://github.com/hdg-zero/hdg-share"
+license=('MIT')
+depends=('dbus' 'glibc' 'hicolor-icon-theme' 'inter-font' 'libgcc' 'networkmanager'
+         'qt6-declarative' 'quickshell' 'ttf-jetbrains-mono-nerd' 'xdg-desktop-portal')
+makedepends=('cargo' 'git')
+# Le profil de publication applique déjà la LTO et retire les symboles.
+options=('!lto' '!debug')
+source=("git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+  cargo run --frozen --release --example assets -- dist
+}
+
+check() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  cargo test --frozen --lib
+}
+
+package() {
+  cd "$pkgname"
+  install -Dm755 target/release/hdg-share -t "$pkgdir/usr/bin"
+  install -d "$pkgdir/usr/share/hdg-share"
+  cp -r --no-preserve=ownership ui "$pkgdir/usr/share/hdg-share/"
+  install -Dm644 data/hdg-share-agent.service -t "$pkgdir/usr/lib/systemd/user"
+  install -Dm644 data/hdg-share.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 data/hdg-share.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+  install -Dm644 dist/*.1 -t "$pkgdir/usr/share/man/man1"
+  install -Dm644 dist/hdg-share.bash "$pkgdir/usr/share/bash-completion/completions/hdg-share"
+  install -Dm644 dist/_hdg-share -t "$pkgdir/usr/share/zsh/site-functions"
+  install -Dm644 dist/hdg-share.fish -t "$pkgdir/usr/share/fish/vendor_completions.d"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

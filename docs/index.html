@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Documentation interactive de hdg-share : envoi à essayer, carte du système, scénarios pas à pas, diagnostic guidé et commandes.">
+<title>hdg-share : documentation interactive</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect x='24' y='24' width='464' height='464' rx='120' fill='%23000' stroke='%232b333a' stroke-width='8'/%3E%3Cpath d='M 126 276 V 391 H 386 V 276' fill='none' stroke='%233c464f' stroke-width='50'/%3E%3Cpath d='M 256 196 V 326' fill='none' stroke='%239fb6c6' stroke-width='50'/%3E%3Ccircle cx='256' cy='128' r='32' fill='%23eef1f4'/%3E%3C/svg%3E">
+<style>
+/* Palette de ui/theme/Theme.qml. */
+:root {
+  --ground: #000; --plate: #080a0c; --raised: #0c1013; --hover: #11171c;
+  --text: #eef1f4; --muted: #9aa6b0; --accent: #9fb6c6; --ink: #0a0e11;
+  --danger: #e8928c; --warning: #e2bd8f; --success: #9fcbb0;
+  --edge: #1b2126; --edge-strong: #3c464f;
+  --mono: "JetBrains Mono", "JetBrainsMono Nerd Font", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+body { margin: 0; background: var(--ground); color: var(--text); font: 16px/1.6 Inter, system-ui, sans-serif; }
+a { color: var(--accent); text-underline-offset: .2em; }
+code { font-family: var(--mono); font-size: .88em; font-variant-ligatures: none; }
+h1, h2, h3 { line-height: 1.2; text-wrap: balance; margin: 0; font-weight: 600; }
+h1 { font-size: clamp(1.9rem, 5vw, 2.9rem); letter-spacing: -.02em; }
+h2 { font-size: 1.6rem; letter-spacing: -.01em; }
+h3 { font-size: 1.05rem; }
+p { margin: 0; max-width: 65ch; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wrap { width: min(1080px, 100% - 2.5rem); margin-inline: auto; }
+
+header { position: sticky; top: 0; z-index: 2; background: var(--ground); border-bottom: 1px solid var(--edge); }
+header .wrap { display: flex; align-items: center; gap: 1.5rem; min-height: 3.75rem; }
+header .name { display: flex; align-items: center; gap: .6rem; font-weight: 600; color: var(--text); text-decoration: none; margin-right: auto; }
+header nav { display: flex; gap: 1.25rem; overflow-x: auto; }
+header nav a { color: var(--muted); text-decoration: none; white-space: nowrap; padding: .5rem 0; }
+header nav a:hover { color: var(--text); }
+
+.hero { display: grid; grid-template-columns: 1fr minmax(0, 1.15fr); gap: 3rem; align-items: center; padding: 4rem 0 5rem; }
+.hero > div:first-child { display: grid; gap: 1.25rem; }
+.hero p { color: var(--muted); font-size: 1.08rem; }
+.hero pre { margin: .5rem 0 0; }
+.shot { display: grid; gap: 1rem; justify-items: center; }
+.shot img { width: 100%; height: auto; aspect-ratio: 860 / 640; border-radius: 14px; border: 1px solid var(--edge); display: block; }
+section { padding: 3.5rem 0; border-top: 1px solid var(--edge); display: grid; gap: 1.5rem; }
+section > p { color: var(--muted); }
+
+pre { background: var(--plate); border: 1px solid var(--edge); border-radius: 12px; padding: 1rem 1.15rem; overflow-x: auto; font: .88rem/1.7 var(--mono); font-variant-ligatures: none; }
+
+/* Choix exclusifs : captures et scénarios. */
+.choices { display: flex; flex-wrap: wrap; gap: .4rem; }
+.choices button { padding: .45rem .95rem; border-radius: 99px; color: var(--muted); border: 1px solid transparent; transition: background .15s, color .15s; }
+.choices button:hover { color: var(--text); background: var(--hover); }
+.choices button[aria-pressed=true] { color: var(--text); background: rgb(159 182 198 / .22); border-color: var(--accent); }
+.shot .choices { justify-content: center; }
+.shot .choices button { padding: .3rem .7rem; font-size: .88rem; }
+
+.map { background: var(--plate); border: 1px solid var(--edge); border-radius: 14px; overflow: hidden; }
+.map svg { display: block; width: 100%; height: auto; }
+.link { stroke: var(--edge-strong); stroke-width: 1.5; fill: none; }
+.link.on { stroke: var(--accent); stroke-width: 3; }
+.pulse { fill: var(--accent); }
+.node { cursor: pointer; }
+.node rect { fill: var(--raised); stroke: var(--edge-strong); stroke-width: 1; transition: fill .2s; }
+.node text { fill: var(--text); font-size: 15px; font-weight: 500; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.node:hover rect { fill: var(--hover); }
+.node.on rect { fill: var(--accent); stroke: var(--accent); }
+.node.on text { fill: var(--ink); }
+.node:focus { outline: none; }
+.node:focus-visible rect { stroke: var(--accent); stroke-width: 3; }
+.told { border-top: 1px solid var(--edge); padding: 1.25rem 1.5rem 1.4rem; display: grid; grid-template-columns: 1fr auto; gap: .35rem 1.5rem; align-items: start; min-height: 9.5rem; }
+.told p { color: var(--muted); }
+.told .count { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .88rem; }
+.steps { grid-row: 1 / span 3; grid-column: 2; display: flex; gap: .5rem; }
+.step { width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 1px solid var(--edge-strong); font-size: 1.1rem; }
+.step:hover:not(:disabled) { background: var(--hover); }
+.step:disabled { opacity: .3; cursor: default; }
+
+/* Envoi à composer */
+.trial { background: var(--plate); border: 1px solid var(--edge); border-radius: 14px; padding: 1.5rem; display: grid; gap: 1.25rem; }
+.set { display: grid; grid-template-columns: 8rem 1fr; gap: .5rem 1rem; align-items: center; }
+.screens { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1rem; min-height: 12.5rem; }
+.screen { border: 1px solid var(--edge); border-radius: 12px; padding: 1rem 1.15rem; background: var(--ground); display: grid; gap: .75rem; align-content: start; }
+.screen .label { color: var(--muted); font-size: .88rem; }
+.note { background: var(--raised); border: 1px solid var(--edge-strong); border-radius: 12px; padding: .9rem 1rem; display: grid; gap: .3rem; }
+.note p { white-space: pre-line; color: var(--muted); font-size: .94rem; }
+.note .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.note .actions button { padding: .4rem .9rem; border-radius: 10px; background: var(--hover); border: 1px solid var(--edge-strong); }
+.note .actions button:hover { border-color: var(--accent); }
+.done { color: var(--success); margin-top: .75rem; }
+#why { color: var(--muted); min-height: 3.2em; }
+
+.triage { background: var(--plate); border: 1px solid var(--edge); border-radius: 14px; padding: 1.75rem; display: grid; gap: 1.1rem; min-height: 17rem; align-content: start; }
+.triage p { color: var(--muted); }
+.answers { display: grid; gap: .5rem; justify-items: start; }
+.answers button { text-align: left; padding: .7rem 1.1rem; border-radius: 12px; background: var(--raised); border: 1px solid var(--edge); }
+.answers button:hover { border-color: var(--accent); }
+.back { justify-self: start; color: var(--accent); padding: .3rem 0; }
+
+.find { width: 100%; max-width: 26rem; font: inherit; color: var(--text); background: var(--plate); border: 1px solid var(--edge-strong); border-radius: 12px; padding: .7rem 1rem; }
+.find::placeholder { color: var(--muted); }
+.commands { list-style: none; margin: 0; padding: 0; }
+.commands li[hidden] { display: none; }
+.commands li { display: grid; grid-template-columns: minmax(0, 25rem) 1fr auto; gap: .25rem 1.5rem; align-items: center; padding: .65rem 0; border-bottom: 1px solid var(--edge); }
+.commands code { color: var(--accent); overflow-wrap: anywhere; }
+.commands span { color: var(--muted); }
+.copy { color: var(--muted); font-size: .88rem; padding: .3rem .7rem; border-radius: 99px; border: 1px solid var(--edge); }
+.copy:hover { color: var(--text); border-color: var(--edge-strong); }
+footer { border-top: 1px solid var(--edge); padding: 2rem 0 3rem; color: var(--muted); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+
+@media (max-width: 760px) {
+  .hero { grid-template-columns: 1fr; padding: 2.5rem 0 3rem; }
+  header .name { font-size: 0; gap: 0; }
+  .node text { font-size: 13px; }
+  .told { grid-template-columns: 1fr; padding: 1.1rem 1.15rem 1.25rem; min-height: 16rem; align-content: start; }
+  .set, .screens { grid-template-columns: 1fr; }
+  .steps { grid-row: auto; grid-column: auto; margin-top: .75rem; }
+  .commands li { grid-template-columns: 1fr auto; }
+  .commands code { grid-column: 1; }
+  .commands span { grid-column: 1; }
+  .copy { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; }
+  .pulse { display: none; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="name" href="#top"><svg viewBox="0 0 512 512" width="28" height="28" aria-hidden="true"><rect x="24" y="24" width="464" height="464" rx="120" fill="#000000" stroke="#2b333a" stroke-width="8"/><path d="M 126 276 V 391 H 386 V 276" fill="none" stroke="#3c464f" stroke-width="50"/><path d="M 256 196 V 326" fill="none" stroke="#9fb6c6" stroke-width="50"/><circle cx="256" cy="128" r="32" fill="#eef1f4"/></svg>hdg-share</a>
+    <nav aria-label="Sections">
+      <a href="#essai">Essayer</a>
+      <a href="#carte">Fonctionnement</a>
+      <a href="#diagnostic">Diagnostic</a>
+      <a href="#commandes">Commandes</a>
+      <a href="https://github.com/hdg-zero/hdg-share">Dépôt</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <div>
+      <h1>Du téléphone au bureau, sans rien laisser entrer d'autre</h1>
+      <p>Ce que votre téléphone envoie avec LocalSend arrive sur Arch Linux&nbsp;: les fichiers dans Téléchargements, les textes et les liens dans le presse-papiers. Rien à développer ni à configurer sur le téléphone.</p>
+      <pre tabindex="0"><code>curl -LO https://github.com/hdg-zero/hdg-share/releases/latest/download/hdg-share-x86_64.pkg.tar.zst
+sudo pacman -U hdg-share-x86_64.pkg.tar.zst
+systemctl --user enable --now hdg-share-agent.service
+hdg-share network allow</code></pre>
+      <p>Version 0.1, éprouvée avec le client de LocalSend sur des réseaux simulés, pas encore avec un vrai téléphone&nbsp;: lire les <a href="https://github.com/hdg-zero/hdg-share/blob/main/docs/limites.md">limites</a>.</p>
+    </div>
+    <div class="shot">
+      <img id="shot" src="img/demande.webp" width="860" height="640" alt="">
+      <div class="choices" id="shots" role="group" aria-label="Captures de l'interface"></div>
+    </div>
+  </div>
+
+  <section id="essai" class="wrap">
+    <h2>Que se passe-t-il si…</h2>
+    <p>Composer un envoi, puis lire ce que voient l'ordinateur et le téléphone.</p>
+    <div class="trial">
+      <div class="set"><h3>Le réseau</h3><div class="choices" id="where" role="group" aria-label="Le réseau"></div></div>
+      <div class="set"><h3>Le téléphone</h3><div class="choices" id="who" role="group" aria-label="Le téléphone"></div></div>
+      <div class="set"><h3>L'envoi</h3><div class="choices" id="what" role="group" aria-label="L'envoi"></div></div>
+      <div class="screens" aria-live="polite">
+        <div class="screen"><span class="label">Sur l'ordinateur</span><div id="desk"></div></div>
+        <div class="screen"><span class="label">Sur le téléphone</span><p id="hand"></p></div>
+      </div>
+      <p id="why"></p>
+    </div>
+  </section>
+
+  <section id="carte" class="wrap">
+    <h2>Qui parle à qui</h2>
+    <p>Choisir une situation et la suivre pas à pas, ou toucher un élément pour savoir ce qu'il fait.</p>
+    <div class="choices" id="scenarios" role="group" aria-label="Situations"></div>
+    <div class="map">
+      <svg id="map" role="group" aria-label="Carte du système"></svg>
+      <div class="told" aria-live="polite">
+        <span class="count" id="count"></span>
+        <h3 id="told-title"></h3>
+        <p id="told-text"></p>
+        <div class="steps">
+          <button class="step" id="previous" aria-label="Étape précédente">←</button>
+          <button class="step" id="next" aria-label="Étape suivante">→</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="diagnostic" class="wrap">
+    <h2>Ça ne marche pas</h2>
+    <p><code>hdg-share doctor</code> fait ces vérifications tout seul. À défaut, répondre aux questions.</p>
+    <div class="triage" id="triage" aria-live="polite"></div>
+  </section>
+
+  <section id="commandes" class="wrap">
+    <h2>Commandes</h2>
+    <input class="find" id="find" type="search" placeholder="Filtrer : wifi, historique, panne…" aria-label="Filtrer les commandes">
+    <ul class="commands" id="commands"></ul>
+    <p id="none" hidden>Aucune commande ne correspond.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a href="https://github.com/hdg-zero/hdg-share/blob/main/docs/utilisation.md">Utilisation</a>
+    <a href="https://github.com/hdg-zero/hdg-share/blob/main/docs/architecture.md">Architecture</a>
+    <a href="https://github.com/hdg-zero/hdg-share/blob/main/docs/limites.md">Limites</a>
+    <a href="https://github.com/hdg-zero/hdg-share/blob/main/CONTRIBUTING.md">Contribuer</a>
+  </div>
+</footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const make = (tag, text, attributes = {}) => {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  return element;
+};
+/** Groupe de boutons dont un seul est actif. Rend la fonction qui en choisit un. */
+const choices = (parent, labels, chosen) => {
+  const buttons = labels.map((label, index) => {
+    const button = make("button", label, { type: "button" });
+    button.onclick = () => pick(index);
+    return button;
+  });
+  const pick = index => {
+    buttons.forEach((b, i) => b.setAttribute("aria-pressed", i === index));
+    if (index >= 0) chosen(index);
+  };
+  parent.append(...buttons);
+  return pick;
+};
+
+/* Captures */
+const SHOTS = [
+  ["Demande", "demande", "Un téléphone inconnu demande à envoyer deux fichiers"],
+  ["Réception", "reception", "Derniers fichiers reçus"],
+  ["En cours", "envoi", "Un envoi en cours, que l'on peut interrompre"],
+  ["Appareils", "appareils", "Téléphones approuvés, nom et empreinte de l'ordinateur"],
+  ["Réseaux", "reseaux", "Réseaux sur lesquels recevoir"],
+  ["Diagnostic", "diagnostic", "Ce qui pourrait empêcher de recevoir"],
+];
+choices($("shots"), SHOTS.map(s => s[0]), i => {
+  $("shot").src = `img/${SHOTS[i][1]}.webp`;
+  $("shot").alt = SHOTS[i][2];
+})(0);
+
+/* Envoi à composer : mêmes réponses que src/agent. */
+const WHERE = [
+  ["Maison, choisi", null],
+  ["Nouveau Wi-Fi protégé", ["Recevoir sur « Wi-Fi » ?", "Votre téléphone pourra vous trouver sur ce réseau. Ne l'autorisez que chez vous ou au bureau.", ["Recevoir ici", "Jamais ici"],
+    "La question est posée une fois par réseau. En attendant, le port est fermé et rien n'est annoncé."]],
+  ["Wi-Fi sans mot de passe", ["", "", [], "Un réseau ouvert n'est jamais proposé : n'importe qui peut s'y trouver, ou l'imiter. L'autoriser demande une commande, ou une double confirmation dans la fenêtre."]],
+];
+const WHO = [["Approuvé", "known"], ["Inconnu", "unknown"], ["Inconnu, même nom", "impostor"]];
+const WHAT = [
+  ["Une photo", { sum: "1 fichier, 3,2 Mio", title: "photo.jpg", body: "Reçu de Pixel · 3,2 Mio", buttons: ["Ouvrir", "Ouvrir le dossier"],
+    why: "Elle a été écrite sans nom, vérifiée, puis nommée. S'il existait déjà une photo.jpg, celle-ci s'appellerait « photo (1).jpg »." }],
+  ["Un lien", { sum: "un texte", title: "Lien copié", body: "Reçu de Pixel\nexemple.org", buttons: ["Ouvrir le lien"],
+    why: "Le lien est dans le presse-papiers. La notification ne montre que le site, et rien ne s'ouvre sans vous." }],
+  ["Un mot de passe", { sum: "un texte", title: "Texte copié", body: "Reçu de Pixel\n24 caractères", buttons: [],
+    why: "Le texte n'est écrit ni à l'écran, ni dans le journal, ni dans l'historique de hdg-share." }],
+  ["Un script", { sum: "1 fichier, 2,1 Kio", title: "install.sh", body: "Reçu de Pixel · 2,1 Kio", buttons: ["Ouvrir le dossier"],
+    why: "Il est écrit sans droit d'exécution, et aucun bouton ne propose de le lancer." }],
+  ["« ../../.bashrc »", { sum: "1 fichier, 120 o", title: ".bashrc", body: "Reçu de Pixel · 120 o", buttons: ["Ouvrir", "Ouvrir le dossier"],
+    why: "Chaque « .. » est devenu un dossier nommé « _ », dans Téléchargements. L'écriture ne peut pas en sortir, et votre .bashrc n'a pas bougé." }],
+  ["20 Go, disque plein", { sum: "1 fichier, 19 Gio", title: "Pas assez de place", body: "Pixel envoie 19 Gio, il reste 4,0 Gio", buttons: [], refused: "L'envoi échoue aussitôt.",
+    why: "La place est vérifiée avant d'accepter, puis réservée : le disque n'est pas rempli pour rien." }],
+];
+const trial = { where: 0, who: 1, what: 0 };
+const note = (title, body, buttons, pressed) => {
+  const box = make("div", "", { class: "note" });
+  box.append(make("strong", title), make("p", body));
+  if (buttons.length) {
+    const row = make("div", "", { class: "actions" });
+    for (const label of buttons) {
+      const button = make("button", label, { type: "button" });
+      button.onclick = () => pressed(label);
+      row.append(button);
+    }
+    box.append(row);
+  }
+  return box;
+};
+const screens = (desk, hand, why) => {
+  $("desk").replaceChildren(...[desk].flat());
+  $("hand").textContent = hand;
+  $("why").textContent = why;
+};
+function arrive(before = "") {
+  const sent = WHAT[trial.what][1];
+  const shown = note(sent.title, sent.body, sent.buttons, label => screens(
+    [shown, make("p", label === "Ouvrir le dossier" ? "Le gestionnaire de fichiers s'ouvre." : "L'application par défaut s'ouvre.", { class: "done" })],
+    sent.refused ?? "Envoi terminé.", sent.why));
+  screens(shown, sent.refused ?? "Envoi terminé.", `${before}${sent.why}`);
+}
+function send() {
+  const network = WHERE[trial.where][1];
+  if (network) {
+    const [title, body, buttons, why] = network;
+    const quiet = make("p", "Rien ne s'affiche.");
+    screens(title ? note(title, body, buttons, label => label === "Recevoir ici" ? greet() : screens(
+      make("p", "Ce réseau est refusé, jusqu'à « hdg-share network allow »."), "L'ordinateur n'apparaît pas dans la liste.", "Le choix est retenu, et la question ne revient pas.")) : quiet,
+    "L'ordinateur n'apparaît pas dans la liste.", why);
+    return;
+  }
+  greet();
+}
+function greet() {
+  const who = WHO[trial.who][1], sent = WHAT[trial.what][1];
+  if (who === "known") return arrive("Son certificat est approuvé : aucune question. ");
+  const warning = who === "impostor" ? "\nAttention : ce n'est pas l'appareil approuvé qui porte ce nom." : "";
+  screens(note("Pixel", `Veut envoyer ${sent.sum}\n192.168.1.20 · empreinte 121E 5A17${warning}`, ["Accepter", "Approuver", "Refuser"], label => {
+    if (label === "Refuser") return screens(make("p", "Rien n'a été reçu."), "L'envoi est refusé.", "Au troisième refus, cette adresse ne peut plus rien demander pendant dix minutes.");
+    arrive(label === "Approuver" ? "Ses prochains envois arriveront sans question. " : "Cette fois seulement. ");
+  }), "En attente de votre réponse…", who === "impostor"
+    ? "Un nom se copie, pas un certificat. Cet appareil n'a pas la clé du téléphone approuvé : il est traité en inconnu."
+    : "Rien n'est écrit avant votre accord. Sans réponse, la demande expire après deux minutes.");
+}
+for (const [id, list] of [["where", WHERE], ["who", WHO], ["what", WHAT]]) {
+  choices($(id), list.map(item => item[0]), i => { trial[id] = i; send(); })(trial[id]);
+}
+
+/* Carte */
+const NODES = {
+  phone: ["Téléphone", "L'application LocalSend officielle, sur Android ou iPhone. Elle ignore tout de hdg-share : elle voit un appareil LocalSend."],
+  agent: ["Service", "hdg-share agent, lancé par systemd avec la session graphique. 5,8 Mio de mémoire, et aucun réveil du processeur tant que rien n'arrive."],
+  nm: ["NetworkManager", "Annonce chaque changement de réseau, et dit par quel profil on est connecté. C'est ce qui distingue votre Wi-Fi d'un réseau du même nom."],
+  disk: ["Fichiers", "Le dossier Téléchargements. Un fichier n'y a de nom qu'une fois complet et vérifié."],
+  desk: ["Bureau", "Les notifications, le presse-papiers et le portail qui ouvre les liens."],
+  ui: ["Fenêtre", "Fenêtre Quickshell. Une simple vue : elle montre l'état reçu et envoie des demandes. Fermée, il n'en reste rien."],
+  cli: ["Terminal", "La commande hdg-share. Elle fait tout ce que fait la fenêtre, avec une sortie JSON."],
+};
+const LINKS = ["phone-agent", "nm-agent", "agent-disk", "agent-desk", "ui-agent", "cli-agent"];
+const LAYOUTS = {
+  wide: { size: [1000, 400], box: [156, 62], at: { phone: [110, 200], agent: [500, 200], nm: [500, 60], disk: [890, 110], desk: [890, 290], ui: [390, 340], cli: [610, 340] } },
+  narrow: { size: [360, 420], box: [112, 48], at: { phone: [180, 45], agent: [180, 195], nm: [62, 110], disk: [298, 275], desk: [298, 110], ui: [62, 275], cli: [180, 375] } },
+};
+const SCENARIOS = [
+  ["Premier envoi", [
+    ["phone", "agent", "Qui est là ?", "LocalSend s'annonce sur le réseau. Le service lui répond avec son nom, et l'ordinateur paraît dans la liste."],
+    ["phone", "agent", "Connexion chiffrée", "Le téléphone présente son certificat, puis la liste des fichiers. Aucun octet de fichier n'est encore parti."],
+    ["agent", "desk", "Accepter, approuver, refuser", "Le certificat est inconnu : une notification pose la question, la fenêtre aussi. Le téléphone attend, deux minutes au plus."],
+    ["desk", "agent", "Approuver", "L'empreinte du certificat est retenue. Ce téléphone ne posera plus de question."],
+    ["phone", "agent", "Les fichiers arrivent", "Un jeton par fichier, valable pour ce seul téléphone. S'il envoie plus vite que le disque n'écrit, il est ralenti."],
+    ["agent", "disk", "Un nom à la fin", "Taille et somme vérifiées, le fichier reçoit un nom libre. Rien n'est écrasé."],
+    ["agent", "desk", "Ouvrir ?", "La notification propose le fichier ou son dossier. Rien ne s'ouvre seul."],
+  ]],
+  ["Envoyer un lien", [
+    ["phone", "agent", "Un message", "Le texte est contenu dans la demande. Rien n'est écrit sur le disque."],
+    ["agent", "desk", "Presse-papiers", "Le service le confie directement au compositeur, sans lancer de commande où il serait visible."],
+    ["agent", "phone", "Bien reçu", "Le téléphone n'affiche un succès que si le presse-papiers a pris le texte."],
+    ["agent", "desk", "Ouvrir le lien", "La notification montre le site, pas l'adresse entière. Le portail du bureau l'ouvre si vous le demandez."],
+  ]],
+  ["Perdre le Wi-Fi", [
+    ["phone", "agent", "Coupure", "Une vidéo est à moitié arrivée quand le réseau tombe."],
+    ["nm", "agent", "Réseau quitté", "Le port se ferme et l'envoi s'arrête. Si c'est le téléphone qui a disparu, 60 secondes de silence suffisent."],
+    ["agent", "disk", "Rien ne reste", "Le fichier incomplet n'avait pas de nom : le noyau l'efface, même si le service avait été tué."],
+    ["agent", "desk", "Envoi interrompu", "La notification dit combien de fichiers sont arrivés. Ceux qui étaient complets sont gardés."],
+    ["nm", "agent", "Nouveau réseau", "S'il a été choisi, le port s'ouvre et l'ordinateur s'annonce. Sinon, il reste invisible."],
+  ]],
+  ["Veille et réveil", [
+    ["nm", "agent", "Le réseau revient", "Aucune minuterie n'attendait : c'est le système qui prévient le service."],
+    ["agent", "phone", "Me revoilà", "L'ordinateur s'annonce à nouveau, même si la connexion n'a pas changé. Le téléphone le retrouve sans rien relancer."],
+  ]],
+  ["Notifications absentes", [
+    ["phone", "agent", "Une demande", "Un téléphone inconnu veut envoyer, mais aucun programme n'affiche les notifications."],
+    ["ui", "agent", "Répondre dans la fenêtre", "La demande y attend, avec les mêmes boutons."],
+    ["cli", "agent", "Ou au terminal", "« hdg-share approve » répond à la plus ancienne demande."],
+    ["agent", "desk", "Retour du serveur", "Les notifications en attente paraissent, sans redémarrer le service."],
+  ]],
+];
+
+const SVG = "http://www.w3.org/2000/svg";
+const draw = (tag, attributes, parent) => {
+  const element = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  parent.append(element);
+  return element;
+};
+const narrow = matchMedia("(max-width: 760px)");
+let layout, nodes, links, scenario = 0, step = 0;
+
+function drawMap() {
+  layout = narrow.matches ? LAYOUTS.narrow : LAYOUTS.wide;
+  const [w, h] = layout.box;
+  $("map").replaceChildren();
+  $("map").setAttribute("viewBox", `0 0 ${layout.size.join(" ")}`);
+  links = Object.fromEntries(LINKS.map(name => {
+    const [a, b] = name.split("-").map(n => layout.at[n]);
+    return [name, draw("path", { d: `M${a}L${b}`, class: "link" }, $("map"))];
+  }));
+  nodes = Object.fromEntries(Object.entries(NODES).map(([name, [label]]) => {
+    const [x, y] = layout.at[name];
+    const group = draw("g", { class: "node", tabindex: 0, role: "button", "aria-label": label }, $("map"));
+    draw("rect", { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 14 }, group);
+    draw("text", { x, y }, group).textContent = label;
+    group.onclick = () => explain(name);
+    group.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); explain(name); } };
+    return [name, group];
+  }));
+}
+
+/** Liens parcourus d'un élément à l'autre, dans l'ordre. */
+function route(from, to) {
+  const queue = [[from]];
+  for (const path of queue) {
+    const last = path.at(-1);
+    if (last === to) return path;
+    for (const link of LINKS) {
+      const [a, b] = link.split("-");
+      const other = a === last ? b : b === last ? a : null;
+      if (other && !path.includes(other)) queue.push([...path, other]);
+    }
+  }
+  return [from, to];
+}
+
+function light(active, path = []) {
+  document.querySelectorAll(".pulse").forEach(p => p.remove());
+  for (const [name, node] of Object.entries(nodes)) node.classList.toggle("on", active.includes(name));
+  const used = path.slice(1).map((name, i) => LINKS.find(l => l === `${path[i]}-${name}` || l === `${name}-${path[i]}`));
+  for (const [name, link] of Object.entries(links)) link.classList.toggle("on", used.includes(name));
+  if (path.length > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const pulse = draw("circle", { class: "pulse", r: 6 }, $("map"));
+    $("map").insertBefore(pulse, $("map").querySelector(".node"));
+    const motion = `M${path.map(n => layout.at[n]).join("L")}`;
+    draw("animateMotion", { path: motion, dur: `${.7 + .5 * path.length}s`, repeatCount: "indefinite" }, pulse);
+  }
+}
+
+function tell(count, title, text) {
+  $("count").textContent = count;
+  $("told-title").textContent = title;
+  $("told-text").textContent = text;
+}
+
+function show() {
+  const steps = SCENARIOS[scenario][1];
+  const [from, to, title, text] = steps[step];
+  light([from, to], route(from, to));
+  tell(`Étape ${step + 1} sur ${steps.length} : ${NODES[from][0]} → ${NODES[to][0]}`, title, text);
+  $("previous").disabled = step === 0;
+  $("next").disabled = step === steps.length - 1;
+}
+
+function explain(name) {
+  light([name]);
+  tell("Rôle", ...NODES[name]);
+  // Les flèches ramènent au scénario là où il en était.
+  $("previous").disabled = $("next").disabled = false;
+  detached = true;
+}
+let detached = false;
+const move = by => {
+  if (!detached) step = Math.min(Math.max(step + by, 0), SCENARIOS[scenario][1].length - 1);
+  detached = false;
+  show();
+};
+$("previous").onclick = () => move(-1);
+$("next").onclick = () => move(1);
+drawMap();
+narrow.addEventListener("change", () => { drawMap(); show(); });
+choices($("scenarios"), SCENARIOS.map(s => s[0]), i => { scenario = i; step = 0; detached = false; show(); })(0);
+
+/* Diagnostic : question et réponses, ou conclusion, explication et commandes. */
+const TRIAGE = {
+  start: { ask: "Que se passe-t-il ?", to: [
+    ["Le téléphone ne voit pas l'ordinateur", "unseen"],
+    ["Il le voit, mais l'envoi échoue", "fails"],
+    ["Aucune notification ne s'affiche", "silent"],
+    ["Le texte n'est pas dans le presse-papiers", "text"],
+    ["La question revient à chaque envoi", "again"],
+  ] },
+  unseen: { ask: "Que répond « hdg-share » ?", to: [
+    ["Le service est arrêté", "service"], ["En pause", "paused"], ["Ne reçoit pas", "network"], ["Prêt à recevoir", "path"],
+  ] },
+  service: { end: "Le service n'est pas en marche", why: "Il n'est pas activé d'office. Cette commande le démarre, maintenant et à chaque session.",
+    run: "systemctl --user enable --now hdg-share-agent.service\njournalctl --user -u hdg-share-agent.service -n 20" },
+  paused: { end: "La réception est suspendue", why: "La pause survit à un redémarrage.", run: "hdg-share resume" },
+  network: { end: "Ce réseau n'est pas choisi, ou le port est pris", why: "Rien n'est reçu sur un réseau que vous n'avez pas autorisé. L'application LocalSend, si elle est ouverte sur l'ordinateur, occupe aussi le port.",
+    run: "hdg-share network\nhdg-share network allow\nhdg-share doctor" },
+  path: { ask: "Un VPN ou un pare-feu est-il actif sur l'ordinateur ?", to: [
+    ["Mullvad", "mullvad"], ["ufw", "ufw"], ["firewalld", "firewalld"], ["Ni l'un, ni l'autre", "isolated"],
+  ] },
+  mullvad: { end: "Mullvad bloque le réseau local", why: "C'est son réglage par défaut. Il existe aussi dans l'application du téléphone, sous « Partage du réseau local ».", run: "mullvad lan set allow" },
+  ufw: { end: "Ouvrir le port 53317", why: "Une règle suffit pour TCP et UDP.", run: "sudo ufw allow 53317 comment hdg-share" },
+  firewalld: { end: "Ouvrir le port 53317", why: "Le diagnostic donne la commande avec la bonne zone.", run: "hdg-share doctor" },
+  isolated: { end: "Le Wi-Fi sépare peut-être les appareils", why: "C'est le cas des réseaux invités. Donner l'adresse du téléphone, LocalSend ouvert à l'écran : le diagnostic tranche. Ce réglage se change dans la box, sous « isolation des clients ».",
+    run: "hdg-share doctor --phone 192.168.1.20" },
+  fails: { ask: "Que dit le téléphone ?", to: [
+    ["Refusé", "declined"], ["Occupé, ou trop de demandes", "busy"], ["Une erreur", "error"],
+  ] },
+  declined: { end: "Personne n'a répondu, ou la réponse était non", why: "Une demande expire après deux minutes. Après trois refus, l'appareil doit attendre dix minutes.", run: "hdg-share\nhdg-share approve" },
+  busy: { end: "Un envoi de ce téléphone est déjà en cours", why: "Le laisser finir, ou l'interrompre.", run: "hdg-share\nhdg-share cancel ENVOI" },
+  error: { end: "Le plus souvent, le dossier ou le disque", why: "Le diagnostic vérifie le dossier de réception et la place libre. Le journal dit le reste, sans jamais contenir un texte reçu.",
+    run: "hdg-share doctor\njournalctl --user -u hdg-share-agent.service -n 20" },
+  silent: { end: "Répondre dans la fenêtre, ou au terminal", why: "Les demandes y attendent aussi. Le diagnostic dit si un serveur de notifications tourne.", run: "hdg-share ui\nhdg-share doctor" },
+  text: { ask: "Est-il arrivé dans un fichier .txt ?", to: [["Oui", "long"], ["Non", "clipboard"]] },
+  long: { end: "Le texte était trop long pour un message", why: "Au-delà de 16 Kio, LocalSend envoie un fichier. Il est dans Téléchargements.", run: "hdg-share open" },
+  clipboard: { end: "Le service ne connaît pas l'écran", why: "Il a démarré avant le compositeur. Le relancer avec le bon environnement :",
+    run: "systemctl --user import-environment WAYLAND_DISPLAY\nsystemctl --user restart hdg-share-agent.service" },
+  again: { end: "Le téléphone est accepté, pas approuvé", why: "« Accepter » vaut pour un envoi. Réinstaller LocalSend change aussi son certificat : il redevient alors inconnu.", run: "hdg-share devices\nhdg-share approve" },
+};
+const trail = ["start"];
+function ask(focus = true) {
+  const card = TRIAGE[trail.at(-1)];
+  const parts = [make("h3", card.ask ?? card.end, { tabindex: -1 })];
+  if (card.why) parts.push(make("p", card.why));
+  if (card.run) {
+    const pre = make("pre", "", { tabindex: 0 });
+    pre.append(make("code", card.run));
+    parts.push(pre);
+  }
+  if (card.to) {
+    const answers = make("div", "", { class: "answers" });
+    for (const [label, next] of card.to) {
+      const button = make("button", label, { type: "button" });
+      button.onclick = () => { trail.push(next); ask(); };
+      answers.append(button);
+    }
+    parts.push(answers);
+  }
+  if (trail.length > 1) {
+    const back = make("button", "← Revenir à la question précédente", { type: "button", class: "back" });
+    back.onclick = () => { trail.pop(); ask(); };
+    parts.push(back);
+  }
+  $("triage").replaceChildren(...parts);
+  if (focus) parts[0].focus({ preventScroll: true });
+}
+ask(false);
+
+/* Commandes */
+const COMMANDS = [
+  ["hdg-share", "État : réseaux, demandes, envois en cours", "résumé statut"],
+  ["hdg-share ui --toggle", "Ouvre ou ferme la fenêtre, pour un raccourci clavier", "interface graphique"],
+  ["hdg-share accept", "Accepte l'envoi qui attend, cette fois seulement", "oui demande répondre"],
+  ["hdg-share approve", "Accepte cet envoi et les suivants du même téléphone", "oui demande répondre confiance"],
+  ["hdg-share refuse", "Refuse l'envoi qui attend", "non demande répondre"],
+  ["hdg-share cancel 1", "Interrompt un envoi en cours", "arrêter annuler"],
+  ["hdg-share devices", "Téléphones approuvés", "appareils liste"],
+  ["hdg-share forget Pixel", "Retire un téléphone", "supprimer oublier révoquer appareil"],
+  ["hdg-share files", "Derniers fichiers reçus", "historique liste"],
+  ["hdg-share files --clear", "Vide la liste, sans toucher aux fichiers", "historique effacer"],
+  ["hdg-share open", "Ouvre le dernier fichier reçu", "voir"],
+  ["hdg-share open 3 --folder", "Montre un fichier dans son dossier", "voir téléchargements"],
+  ["hdg-share pause", "Suspend la réception, jusqu'à « resume »", "arrêter invisible"],
+  ["hdg-share resume", "Reprend la réception", "relancer"],
+  ["hdg-share network", "Réseaux connectés et choix retenus", "wifi liste"],
+  ["hdg-share network allow", "Reçoit sur le réseau actuel", "wifi autoriser choisir"],
+  ["hdg-share network deny Hôtel", "Ne reçoit jamais sur ce réseau", "wifi bloquer public"],
+  ["hdg-share doctor", "Cherche ce qui empêche de recevoir", "panne diagnostic aide pare-feu mullvad"],
+  ["hdg-share doctor --phone 192.168.1.20", "Vérifie aussi que le Wi-Fi laisse passer", "panne isolation box"],
+  ["hdg-share --json | jq .receiving", "Même information, pour un script", "barre"],
+];
+const plain = text => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+for (const [command, text, words] of COMMANDS) {
+  const item = make("li");
+  item.dataset.words = plain(`${command} ${text} ${words}`);
+  const copy = make("button", "Copier", { type: "button", class: "copy", "aria-label": `Copier « ${command} »` });
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      copy.textContent = "Copié";
+    } catch {
+      copy.textContent = "Refusé";
+    }
+    setTimeout(() => { copy.textContent = "Copier"; }, 1500);
+  };
+  item.append(make("code", command), make("span", text), copy);
+  $("commands").append(item);
+}
+$("find").oninput = () => {
+  const words = plain($("find").value).split(/\s+/);
+  let shown = 0;
+  for (const item of $("commands").children) {
+    item.hidden = !words.every(w => item.dataset.words.includes(w));
+    shown += !item.hidden;
+  }
+  $("none").hidden = shown > 0;
+};
+</script>
+</body>
+</html>
