@@ -1,0 +1,21 @@
+# Compilation
+/target/
+/dist/
+
+# Paquet Arch
+*.pkg.tar.*
+
+# Éditeurs et fichiers temporaires
+.idea/
+.vscode/
+*.swp
+*~
+*.log
+
+# Environnement et secrets
+.env
+.env.*
+
+# Python
+__pycache__/
+.pytest_cache/

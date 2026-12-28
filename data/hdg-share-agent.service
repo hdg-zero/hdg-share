@@ -1,0 +1,32 @@
+[Unit]
+Description=Réception des fichiers et textes envoyés avec LocalSend
+Documentation=https://github.com/hdg-zero/hdg-share
+PartOf=graphical-session.target
+After=graphical-session.target
+# Hors d'une session Wayland, il n'y aurait pas de presse-papiers.
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/hdg-share agent
+Restart=on-failure
+RestartSec=2
+Slice=session.slice
+
+# Le service ne lance aucun programme : il peut se passer de presque tout.
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# Reçoit des données de l'extérieur : une fuite ne doit pas gagner toute la machine.
+MemoryMax=512M
+TasksMax=128
+
+[Install]
+WantedBy=graphical-session.target
