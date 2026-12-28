@@ -1,0 +1,33 @@
+name: Paquet
+
+# Construit et installe le paquet avant l'étiquette. « pkgver » change à chaque version : ce flux passe donc
+# toujours une fois avant une publication.
+on:
+  push:
+    branches: [main]
+    paths: &chemins
+      - packaging/**
+      - data/**
+      - .github/workflows/paquet.yml
+  pull_request:
+    paths: *chemins
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paquet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  paquet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Construire et installer
+        run: packaging/build.sh publication

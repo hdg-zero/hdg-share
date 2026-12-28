@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: &ailleurs ["**.md", "docs/**", "ui/**", "tests/ui/**", LICENSE]
+  pull_request:
+    paths-ignore: *ailleurs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un nouveau commit rend l'exécution précédente inutile.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Un seul travail : la compilation est partagée entre toutes les vérifications. Il tourne sur Arch, avec
+  # les versions que les utilisateurs ont.
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: archlinux:latest
+      # Les essais créent des réseaux séparés et montent de petits disques.
+      options: --init --privileged
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+    steps:
+      # Arch ne prend pas en charge les mises à jour partielles : tout est mis à jour.
+      - name: Installer les paquets
+        run: |
+          pacman -Syu --noconfirm --needed actionlint dbus dosfstools gcc git iproute2 openssl procps-ng \
+            python-dbus python-gobject python-pytest rust shellcheck sway wl-clipboard
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Recompilé seulement quand son commit change.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: localsend
+          key: localsend-${{ hashFiles('scripts/localsend.sh') }}
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Scripts et flux
+        run: |
+          shellcheck scripts/*.sh packaging/*.sh
+          actionlint
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Tests unitaires
+        run: cargo test --locked
+
+      - name: Client LocalSend, qui joue le téléphone
+        run: scripts/localsend.sh localsend
+
+      - name: Essais de bout en bout
+        run: |
+          cargo build --locked
+          LOCALSEND="$PWD/localsend/localsend-cli" scripts/essais.sh
