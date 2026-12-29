@@ -22,7 +22,7 @@ use hyper_util::rt::TokioIo;
 use rustls::pki_types::ServerName;
 use socket2::{Domain, Protocol, Socket, TcpKeepalive, Type};
 use tokio::{
-    net::TcpSocket,
+    net::{TcpSocket, TcpStream},
     sync::mpsc,
     task::{JoinHandle, spawn_local},
     time::timeout,
@@ -32,9 +32,12 @@ use url::form_urlencoded;
 
 use super::{
     dto::{Accepted, Device, Offer},
-    identity::Identity,
+    identity::{Identity, fingerprint},
     tls,
 };
+
+/// Attente d'une adresse où il n'y a peut-être personne : une recherche en essaie des centaines.
+const GLANCE: Duration = Duration::from_secs(1);
 
 /// Un téléphone du même réseau répond en quelques millisecondes, sauf s'il sort de veille.
 const PATIENCE: Duration = Duration::from_secs(3);
@@ -115,6 +118,8 @@ impl Content {
 /// Connexion à un appareil, coupée quand on la lâche.
 pub(crate) struct Connection {
     host: String,
+    /// Empreinte du certificat que l'appareil a présenté, et dont il détient la clé.
+    fingerprint: String,
     sender: SendRequest<Content>,
     driver: JoinHandle<()>,
 }
@@ -127,26 +132,42 @@ impl Drop for Connection {
 
 impl Connection {
     pub(crate) async fn open(identity: &Identity, target: &Target) -> anyhow::Result<Self> {
-        timeout(PATIENCE, Self::connect(identity, target)).await.context("pas de réponse")?
+        let opened = async {
+            let stream = Self::reach(&target.interface, target.address).await?;
+            Self::secure(identity, stream, target.address, Some(&target.fingerprint)).await
+        };
+        timeout(PATIENCE, opened).await.context("pas de réponse")?
     }
 
-    async fn connect(identity: &Identity, target: &Target) -> anyhow::Result<Self> {
+    async fn reach(interface: &str, address: SocketAddrV4) -> io::Result<TcpStream> {
         let socket = Socket::new(Domain::IPV4, Type::STREAM, Some(Protocol::TCP))?;
-        socket.bind_device(Some(target.interface.as_bytes()))?;
+        socket.bind_device(Some(interface.as_bytes()))?;
         socket.set_nonblocking(true)?;
         // Un téléphone parti pendant que l'on attend sa réponse ne laisse pas de connexion fantôme.
         let alive = TcpKeepalive::new().with_time(LOST / 3).with_interval(LOST / 6).with_retries(4);
         socket.set_tcp_keepalive(&alive)?;
         socket.set_tcp_user_timeout(Some(LOST))?;
-        let stream = TcpSocket::from_std_stream(socket.into()).connect(target.address.into()).await?;
+        let stream = TcpSocket::from_std_stream(socket.into()).connect(address.into()).await?;
         stream.set_nodelay(true)?;
-        let config = Arc::new(tls::client(identity, &target.fingerprint)?);
-        let name = ServerName::IpAddress((*target.address.ip()).into());
+        Ok(stream)
+    }
+
+    async fn secure(
+        identity: &Identity,
+        stream: TcpStream,
+        address: SocketAddrV4,
+        expected: Option<&str>,
+    ) -> anyhow::Result<Self> {
+        let config = Arc::new(tls::client(identity, expected)?);
+        let name = ServerName::IpAddress((*address.ip()).into());
         let stream = TlsConnector::from(config).connect(name, stream).await?;
+        let certificates = stream.get_ref().1.peer_certificates();
+        let fingerprint =
+            fingerprint(certificates.and_then(<[_]>::first).context("aucun certificat présenté")?);
         let (sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
         // L'erreur d'une connexion est aussi celle de la requête en cours.
         let driver = spawn_local(async move { drop(connection.await) });
-        Ok(Self { host: target.address.to_string(), sender, driver })
+        Ok(Self { host: address.to_string(), fingerprint, sender, driver })
     }
 
     /// L'appareil n'a pas fermé la connexion depuis la dernière requête.
@@ -211,6 +232,27 @@ pub(crate) async fn register(identity: &Identity, local: &Device, target: &Targe
     let content = Content::Whole(serde_json::to_vec(local)?.into());
     let mut connection = Connection::open(identity, target).await?;
     timeout(PATIENCE, connection.post("register", &[], "application/json", content)).await?.map(drop)
+}
+
+/// Se présente à une adresse sans savoir qui s'y trouve, et rend l'appareil qui répond. Son empreinte est celle du
+/// certificat qu'il a prouvé détenir, quoi qu'il annonce.
+pub(crate) async fn find(
+    identity: &Identity,
+    local: &Device,
+    interface: &str,
+    address: SocketAddrV4,
+) -> Result<Device, Failure> {
+    let stream = timeout(GLANCE, Connection::reach(interface, address)).await??;
+    let answered = async {
+        let mut connection = Connection::secure(identity, stream, address, None).await?;
+        let content = Content::Whole(serde_json::to_vec(local)?.into());
+        let (_, answer) = connection.post("register", &[], "application/json", content).await?;
+        let device: Device = serde_json::from_slice(&answer)?;
+        let fingerprint = connection.fingerprint.clone();
+        // La réponse ne redit ni le port ni le protocole : ce sont ceux qui viennent de servir.
+        Ok(Device { fingerprint, port: address.port(), protocol: "https".to_owned(), ..device })
+    };
+    timeout(PATIENCE, answered).await?
 }
 
 /// Prévient l'appareil que la suite ne viendra pas. Sans accord encore, l'envoi n'a pas de numéro.

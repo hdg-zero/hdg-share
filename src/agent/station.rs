@@ -1,6 +1,7 @@
 //! Port ouvert sur chaque réseau que l'utilisateur a choisi. Rien n'écoute sur les autres.
 
 use std::{
+    cell::Cell,
     io,
     net::{Ipv4Addr, SocketAddrV4},
     rc::Rc,
@@ -48,10 +49,14 @@ pub(super) struct Station {
     /// Date du dernier contact avec un appareil.
     pub(super) contact: Option<String>,
     /// Ferme le port, mais laisse finir les envois en cours.
-    listener: CancellationToken,
+    pub(super) listener: CancellationToken,
     /// Coupe aussi les connexions.
     connections: CancellationToken,
     announce: Rc<Notify>,
+    /// Une recherche est en cours.
+    pub(super) searching: Rc<Cell<bool>>,
+    /// Date du dernier parcours de toutes les adresses.
+    pub(super) swept: Option<Instant>,
 }
 
 impl Drop for Station {
@@ -296,7 +301,6 @@ impl Agent {
 
     /// Se présente à nouveau sur tous les réseaux ouverts. Les appareils encore là répondent aussitôt.
     pub(super) fn announce(&self) {
-        self.forget_silent();
         for station in self.stations.borrow().values() {
             station.announce.notify_one();
         }

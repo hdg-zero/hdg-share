@@ -189,6 +189,37 @@ def test_un_inconnu_se_designe_par_son_empreinte(lab, tmp_path, sources):
     assert len(phone.offers) == 1 and lab.state()["devices"] == [], "envoyer n'approuve pas"
 
 
+def test_trouve_sans_annonce(lab, tmp_path, sources):
+    """La borne retient la multidiffusion, et le pare-feu ce qui vient du téléphone : il faut aller le chercher."""
+    phone = Receiver(lab, tmp_path / "tel", shown="AB" * 32)
+    elsewhere = Receiver(lab, tmp_path / "ailleurs", "Ailleurs", "cafe")
+    lab.connect(HOME, CAFE)
+    until(lambda: len(lab.state()["networks"]) == 2, what="deux réseaux")
+    time.sleep(3)
+    assert phone.requests == [], "au repos, le service ne cherche personne"
+    (device,) = json.loads(lab.cli("--json", "nearby").stdout)
+    assert device["fingerprint"] == phone.fingerprint, "l'empreinte est celle du certificat, quoi qu'il annonce"
+    assert (device["name"], device["address"], device["model"]) == ("Pixel", "10.77.1.11", "Pixel")
+    lab.cli("send", "--to", phone.fingerprint[:8], sources / "vide.txt")
+    assert len(phone.offers) == 1
+    assert elsewhere.requests == [], "rien ne part sur un réseau qui n'est pas choisi"
+
+
+def test_un_telephone_silencieux_reste_visible(lab, tmp_path):
+    """Muet depuis plus de 30 s mais toujours là, il est retrouvé à son adresse, même sur un autre port."""
+    phone = Receiver(lab, tmp_path / "tel", port=53400)
+    phone.show()
+    time.sleep(31)
+    assert len(json.loads(lab.cli("--json", "nearby").stdout)) == 1
+    phone.stop()
+    time.sleep(27)
+    assert json.loads(lab.cli("--json", "nearby").stdout) == [], "parti, il est oublié"
+
+
+def test_qui_envoie_devient_visible(lab, phone):
+    assert [device["name"] for device in lab.state()["nearby"]] == [phone.alias]
+
+
 def test_un_homonyme_ne_recoit_rien(lab, receiver, tmp_path, sources):
     double = Receiver(lab, tmp_path / "double", "PIXEL", "tel2")
     double.show()
@@ -230,7 +261,7 @@ def test_une_ancienne_version_est_rappelee(lab, tmp_path):
     phone = Receiver(lab, tmp_path / "tel")
     phone.post("register", phone.info(), phone.open(anonymous=True))
     until(lambda: lab.state()["nearby"], what="appareil visible")
-    assert phone.routes() == ["register"]
+    assert [route for route, _ in phone.requests] == ["register"]
 
 
 def test_personne_en_pause_ni_ailleurs(lab, receiver, sources):
