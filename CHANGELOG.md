@@ -4,6 +4,18 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
+### Ajouté
+- Envoi vers le téléphone : fichiers, dossiers et texte du presse-papiers, depuis la fenêtre (vue **Envoi**, touches `F` et `V`, ou glisser-déposer) et en ligne de commande (`hdg-share send`).
+- `hdg-share nearby` : appareils visibles, à qui l'on peut envoyer. Chacun a prouvé son certificat.
+- `hdg-share ui FICHIER…` : ouvre la fenêtre avec des fichiers prêts à partir, pour un gestionnaire de fichiers.
+- `hdg-share cancel` interrompt aussi un envoi vers le téléphone, et l'en prévient.
+
+### Modifié
+- Les vues **Appareils**, **Réseaux** et **Diagnostic** passent aux touches `3`, `4` et `5`.
+- Dans l'état JSON, un envoi en cours porte `outgoing` et `waiting`.
+
 ## [0.1.0] - 2026-12-28
 
 ### Ajouté
@@ -17,5 +29,6 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
 - Service systemd utilisateur, lié à la session graphique et non activé d'office.
 - Paquet Arch, pages de manuel et complétions bash, zsh et fish.
 
-[Unreleased]: https://github.com/hdg-zero/hdg-share/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/hdg-zero/hdg-share/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/hdg-zero/hdg-share/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/hdg-zero/hdg-share/releases/tag/v0.1.0

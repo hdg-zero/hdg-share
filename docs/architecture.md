@@ -4,7 +4,7 @@ Un programme et une fenêtre, dans un seul paquet.
 
 | Élément | Rôle | Vie |
 | --- | --- | --- |
-| `hdg-share agent` | Reçoit. Seul à parler au réseau, au bureau et au disque | Celle de la session graphique, si `hdg-share-agent.service` est activé |
+| `hdg-share agent` | Reçoit et envoie. Seul à parler au réseau, au bureau et au disque | Celle de la session graphique, si `hdg-share-agent.service` est activé |
 | `hdg-share` | Ligne de commande et diagnostic | Le temps d'une commande |
 | Fenêtre (`ui/`) | Quickshell, simple vue de l'état envoyé par le service | À la demande |
 
@@ -16,14 +16,18 @@ flowchart TB
   subgraph service["hdg-share agent"]
     station["station · un port ouvert par réseau choisi"]
     protocol["protocol · TLS, découverte, requêtes"]
-    inbox["inbox · demandes et envois"]
+    inbox["inbox · demandes et réception"]
+    outbox["nearby, outbox, parcel · envoi"]
     disk["disk · fichiers"]
     store["store · téléphones, réseaux, historique"]
     messages["notify, open, clipboard"]
     socket["server · socket de la session"]
-    station --> protocol --> inbox
+    station --> protocol
+    protocol --> inbox
+    outbox --> protocol
     inbox --> disk & store & messages
-    socket --- inbox & store
+    outbox --> store & messages
+    socket --- inbox & outbox & store
   end
   phone <-->|"UDP et TCP 53317"| station
   nm[("NetworkManager")] -->|"signaux"| station
@@ -37,6 +41,8 @@ flowchart TB
 | `protocol` | LocalSend v2 : identité, chiffrement, annonces, routes. Rien du bureau |
 | `agent/station` | Ouvre et ferme les ports selon les réseaux et la pause |
 | `agent/inbox` | Qui peut envoyer quoi : demandes, sessions, limites |
+| `agent/nearby` | Appareils visibles, dont le certificat est prouvé |
+| `agent/outbox`, `parcel` | Envoi : à qui, dans quel ordre, et lecture des fichiers |
 | `agent/disk` | Écrit sans écraser, sans sortir du dossier, sans rien laisser d'incomplet |
 | `agent/notify`, `open`, `clipboard` | Dialogue avec le bureau |
 | `store` | Ce qui survit à un redémarrage |
@@ -71,9 +77,9 @@ Comparaison avec [`packages/core`](https://github.com/localsend/localsend/tree/0
 | Envoi abandonné | Aucun délai | Abandonné après 60 s de silence |
 | Stabilité | Non publié, interface instable | Protocole v2, documenté et stable |
 
-Le réutiliser demandait d'en réécrire le serveur, donc de maintenir une variante. Il reste l'identité, la découverte et les messages : environ 850 lignes ici, tests compris. Le client officiel sert en revanche de téléphone dans les essais, ce qui garantit l'accord avec LocalSend.
+Le réutiliser demandait d'en réécrire le serveur, donc de maintenir une variante. Il reste l'identité, la découverte, les messages et le client : environ 1 000 lignes ici, tests compris. Le client officiel sert en revanche de téléphone dans les essais, ce qui garantit l'accord avec LocalSend.
 
-## Un envoi
+## Recevoir
 
 ```mermaid
 sequenceDiagram
@@ -100,6 +106,35 @@ sequenceDiagram
 ```
 
 Un message est un envoi d'un seul texte, contenu dans la demande elle-même. Il va au presse-papiers et rien n'est écrit sur le disque.
+
+## Envoyer
+
+```mermaid
+sequenceDiagram
+  actor U as Utilisateur
+  participant S as hdg-share
+  participant T as Téléphone
+  U->>S: vue Envoi, « send » ou « nearby »
+  S->>T: annonce UDP
+  T->>S: je suis « Pixel », en TLS
+  Note over S: certificat = empreinte annoncée,<br>sinon l'appareil n'est pas listé
+  U->>S: ces fichiers, à cette empreinte
+  S->>T: connexion TLS, coupée si le certificat est un autre
+  S->>T: prepare-upload : noms, tailles, types
+  T-->>S: un jeton par fichier accepté
+  loop chaque fichier, sur la même connexion
+    S->>T: upload, lu au rythme du réseau
+  end
+  S->>U: Envoyé, refusé ou interrompu
+```
+
+- **Le service envoie, pas la fenêtre.** Elle peut se fermer pendant l'envoi. Il a déjà l'identité, les réseaux choisis et la liste des appareils.
+- **La liste ne se rafraîchit que si on la regarde.** Aucune minuterie au repos : la fenêtre cherche toutes les 10 s quand la vue est à l'écran, `send` et `nearby` une fois. Un appareil muet depuis 30 s est oublié à la recherche suivante.
+- **Une ancienne version de LocalSend** ne montre pas son certificat en se présentant. Le service l'appelle alors, et ne la retient que si elle le prouve.
+- **La lecture suit le réseau** : morceaux de 256 Kio, quatre en mémoire au plus.
+- **Un fichier part tel qu'il était au moment du choix.** S'il raccourcit ou disparaît, la requête est rompue, pour que le téléphone ne garde pas un début de fichier, et les autres partent quand même.
+- **Un appareil ne prend qu'un envoi à la fois**, et répond « occupé » au suivant : les envois vers le même attendent leur tour ici.
+- **La pause ferme le port**, donc la découverte. Un envoi commencé se termine.
 
 ## Où écoute-t-il ?
 
@@ -142,7 +177,10 @@ Un disque sans `O_TMPFILE`, comme FAT, passe par un fichier caché `.hdg-share-*
 | --- | --- |
 | Envoi interrompu | Fichier incomplet supprimé, notification. Un silence de 60 s vaut une coupure |
 | Disque plein | Refusé avant l'envoi. S'il se remplit en route, l'envoi s'arrête et rien d'incomplet ne reste |
-| Changement de Wi-Fi | L'ancien port se ferme, le nouveau s'ouvre si le réseau est choisi |
+| Le téléphone disparaît pendant un envoi vers lui | Un nouvel essai, puis « La connexion a été coupée ». Le noyau s'en aperçoit en 30 s au plus |
+| Il ne peut pas enregistrer un fichier | Les autres partent, et le bilan nomme le premier en cause |
+| Personne n'accepte sur le téléphone | L'envoi expire après 5 minutes |
+| Changement de Wi-Fi | Les envois s'arrêtent. L'ancien port se ferme, le nouveau s'ouvre si le réseau est choisi |
 | Veille | Nouvelle annonce au réveil |
 | Serveur de notifications absent | Demandes dans la fenêtre et en ligne de commande. Les notifications en attente paraissent à son retour |
 | Presse-papiers absent | Le texte est refusé : le téléphone affiche une erreur, au lieu de croire l'envoi réussi |
@@ -157,6 +195,9 @@ Un disque sans `O_TMPFILE`, comme FAT, passe par un fichier caché `.hdg-share-*
 | --- | --- |
 | Un inconnu dépose un fichier | Aucun octet de fichier n'est lu sans accord |
 | Un appareil prend le nom d'un téléphone approuvé | L'approbation porte sur l'empreinte SHA-256 du certificat, et TLS prouve que l'appareil en a la clé. La demande signale l'homonyme |
+| Un appareil se fait passer pour le téléphone à qui l'on envoie | La connexion échoue avant le premier octet : le certificat doit avoir l'empreinte choisie. Emprunter celle d'un autre ne suffit pas à entrer dans la liste |
+| Envoi à un homonyme par erreur | Un nom ne désigne qu'un appareil approuvé. Un autre demande une confirmation, ou son empreinte |
+| Un tiers interrompt un envoi | Seul le certificat du destinataire le peut |
 | Écoute du réseau | TLS 1.2 ou 1.3 obligatoire. Une connexion en clair est fermée |
 | Nom de fichier piégé | Chaque élément est nettoyé, `..` et les chemins absolus sont neutralisés, rien de caché n'apparaît à la racine de Téléchargements. L'écriture part d'un descripteur du dossier et ne suit aucun lien symbolique |
 | Programme reçu | Écrit sans droit d'exécution, sans bouton « Ouvrir » |
@@ -182,7 +223,9 @@ Socket `$XDG_RUNTIME_DIR/hdg-share.sock`, une ligne JSON par message.
 | `network` | `key`, `allow` : `true`, `false`, ou `null` pour oublier |
 | `open`, `open-folder` | `file`, `folder` |
 | `pause` | `on` |
-| `clear-history`, `announce` | |
+| `announce` | Cherche les appareils : ils paraissent dans `nearby` |
+| `send` | `device`, l'empreinte ; `content` : `{"files": […]}`, `{"text": "…"}` ou `"clipboard"` ; `confirmed` si l'appareil n'est pas approuvé. La réponse donne le numéro `transfer`, le bilan paraît dans `sent` |
+| `clear-history` | |
 
 ```sh
 echo '{"id":1,"method":"pause","params":{"on":true}}' | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/hdg-share.sock
@@ -197,10 +240,14 @@ HDG_SHARE=target/release/hdg-share python3 tests/e2e/mesures.py 15     # dans le
 
 | Situation | Mémoire résidente | Propre au programme | Réveils en 15 s | Calcul en 15 s |
 | --- | --- | --- | --- | --- |
-| hdg-share au repos, 1 fil | 5,8 Mio | 4,1 Mio | 0 | 0 ms |
-| Pendant un fichier de 1 Gio, 572 Mo/s | 7,8 Mio au plus | | | |
-| Après ce fichier | 6,9 Mio | 5,1 Mio | 0 | 0 ms |
-| localsend-cli 1.19.2 au repos, 6 fils | 10,8 Mio | 8,3 Mio | 242 | 11,3 ms |
+| hdg-share au repos, 1 fil | 6,3 Mio | 4,5 Mio | 0 | 0 ms |
+| En recevant un fichier de 1 Gio, 356 Mo/s | 8,1 Mio au plus | | | |
+| Après ce fichier | 7,4 Mio | 5,4 Mio | 0 | 0 ms |
+| En envoyant un fichier de 1 Gio, 574 Mo/s | 8,4 Mio au plus | | | |
+| Après cet envoi | 7,3 Mio | 5,3 Mio | 0 | 0 ms |
+| localsend-cli 1.19.2 au repos, 6 fils | 11,0 Mio | 8,4 Mio | 244 | 11,7 ms |
+
+Relevé du 29 décembre 2026, sur une machine virtuelle à 4 cœurs. Le débit y varie d'un essai à l'autre, de 220 à 360 Mo/s en réception : il dit seulement que le Wi-Fi, et non hdg-share, est la limite.
 
 - **Mémoire** : `/proc/PID/smaps_rollup`. La part propre exclut les bibliothèques partagées avec les autres programmes.
 - **Réveils** : somme des `voluntary_ctxt_switches` de tous les fils. Le noyau en compte un chaque fois qu'un fil se rendort.
@@ -215,12 +262,3 @@ grep -h voluntary_ctxt /proc/$P/task/*/status; sleep 60; grep -h voluntary_ctxt 
 ```
 
 Une annonce reçue réveille le service. Un réseau où d'autres appareils ouvrent LocalSend donnera donc quelques réveils.
-
-## Ajouter l'envoi plus tard
-
-L'envoi du PC vers le téléphone est hors du périmètre de cette version. Ce qui le permettra est en place :
-
-- `protocol/client` s'adresse déjà à un téléphone, avec vérification de son certificat, pour se présenter ;
-- `protocol/discovery` entend déjà les téléphones ouverts sur LocalSend ;
-- l'identité est la même dans les deux sens ;
-- `protocol` ne dépend pas du bureau, et une demande de plus dans `ipc` suffit à la fenêtre comme au terminal.

@@ -1,5 +1,5 @@
 [Unit]
-Description=Réception des fichiers et textes envoyés avec LocalSend
+Description=Échange de fichiers et de textes par LocalSend
 Documentation=https://github.com/hdg-zero/hdg-share
 PartOf=graphical-session.target
 After=graphical-session.target
