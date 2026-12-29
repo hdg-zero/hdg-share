@@ -54,6 +54,9 @@ pub(crate) fn open(toggle: bool, files: &[PathBuf]) -> anyhow::Result<()> {
         .env("HDG_SHARE_PROGRAM", env::current_exe().context("programme introuvable")?)
         .env("HDG_SHARE_SOCKET", paths::socket()?)
         .env("HDG_SHARE_FILES", list)
+        // Sans thème de plateforme, Qt dessine son propre sélecteur de fichiers. Celui-ci demande au portail du
+        // bureau, qui ouvre celui que l'utilisateur a choisi.
+        .env("QT_QPA_PLATFORMTHEME", "xdgdesktopportal")
         .exec();
     // Ne revient qu'en cas d'échec.
     Err(missing(error))

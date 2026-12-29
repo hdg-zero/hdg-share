@@ -183,11 +183,19 @@ def test_envoyer_a_un_inconnu_fenetre_etroite(desk, scene, sources, tmp_path):
 
 
 def test_choisir_des_fichiers(desk, scene):
+    """Le sélecteur est celui du bureau, demandé au portail, et non celui que Qt dessine à défaut."""
+    chosen = [scene.folder / "été & co.txt", scene.folder / "b.txt"]
+    for path in chosen:
+        path.write_text("bonjour")
+    phone = Receiver(scene, scene.folder / "choix", "Tablette", "tel2")
+    scene.desk.order("choix", [path.as_uri() for path in chosen])
     desk.open()
     desk.keys("f")
-    time.sleep(1.5)
+    asked = scene.desk.wait("sélecteur")
+    assert asked["multiple"] and not asked["directory"]
+    until(lambda: any(d["name"] == "Tablette" for d in scene.state()["nearby"]), what="tablette visible")
+    time.sleep(0.5)
     desk.capture("choisir")
-    desk.keys("Escape")
 
 
 def test_fenetre_unique_qui_ne_laisse_rien(desk, scene):
