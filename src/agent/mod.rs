@@ -1,6 +1,6 @@
-//! Service de session : reçoit, prévient, et répond à la fenêtre et à la ligne de commande.
+//! Service de session : reçoit, envoie, prévient, et répond à la fenêtre et à la ligne de commande.
 //!
-//! Tout s'exécute sur un seul fil, sauf l'écriture des fichiers et le presse-papiers. Aucun emprunt de
+//! Tout s'exécute sur un seul fil, sauf la lecture et l'écriture des fichiers, et le presse-papiers. Aucun emprunt de
 //! `RefCell` ne traverse un point d'attente. Au repos, rien n'est interrogé à intervalle régulier : le service
 //! dort jusqu'à un signal du bus, une connexion ou une annonce.
 
@@ -8,9 +8,12 @@ mod clipboard;
 mod disk;
 mod inbox;
 mod messages;
+mod nearby;
 pub(crate) mod network;
 mod notify;
 mod open;
+mod outbox;
+mod parcel;
 mod server;
 mod station;
 
@@ -37,8 +40,10 @@ use zbus::{Connection, MatchRule, Message, MessageStream};
 
 use self::{
     inbox::Inbox,
+    nearby::Nearby,
     network::Network,
     notify::{Event, Note, Notifications, Subject},
+    outbox::Outbox,
     server::Clients,
     station::Station,
 };
@@ -47,6 +52,7 @@ use crate::{
     model::{self, Decision, State},
     paths,
     protocol::{
+        dto::Device,
         identity::{Identity, hex},
         server::Server,
     },
@@ -62,6 +68,9 @@ struct Agent {
     identity: Identity,
     store: RefCell<Store>,
     inbox: Inbox,
+    outbox: Outbox,
+    /// Appareils visibles, par empreinte.
+    nearby: RefCell<HashMap<String, Nearby>>,
     session: Connection,
     notifications: Notifications,
     clients: Clients,
@@ -119,6 +128,8 @@ async fn serve() -> anyhow::Result<()> {
         identity,
         store: RefCell::new(store),
         inbox: Inbox::default(),
+        outbox: Outbox::default(),
+        nearby: RefCell::default(),
         notifications: Notifications::new(session.clone()),
         session,
         clients: Clients::default(),
@@ -218,8 +229,10 @@ impl Agent {
             wayland: std::env::var_os("WAYLAND_DISPLAY").is_some(),
             networks,
             requests: self.inbox.requests(),
-            transfers: self.inbox.transfers(),
+            transfers: [self.inbox.transfers(), self.outbox.transfers()].concat(),
             devices: store.devices().to_vec(),
+            nearby: self.nearby_list(),
+            sent: self.outbox.sent(),
             history: store.history().to_vec(),
             problems,
         }
@@ -266,7 +279,14 @@ impl Agent {
         list
     }
 
-    async fn perform(self: &Rc<Self>, action: Action) -> anyhow::Result<()> {
+    /// Ce poste, tel qu'il se présente.
+    fn presentation(&self) -> Device {
+        Device::local(&self.settings.name, &self.identity.fingerprint)
+    }
+
+    /// Rend le numéro de l'envoi, si l'action en commence un.
+    async fn perform(self: &Rc<Self>, action: Action) -> anyhow::Result<Option<u64>> {
+        let mut transfer = None;
         match action {
             Action::Subscribe | Action::Status => {}
             Action::Pause { on } => {
@@ -295,12 +315,19 @@ impl Agent {
                 }
             }
             Action::OpenFolder => open::folder(&self.session, &self.settings.folder).await?,
-            Action::Cancel { transfer } => self.inbox.cancel(transfer)?,
+            Action::Cancel { transfer } => {
+                if !self.outbox.cancel(transfer) {
+                    self.inbox.cancel(transfer)?;
+                }
+            }
             Action::ClearHistory => self.store.borrow_mut().clear_history()?,
             Action::Announce => self.announce(),
+            Action::Send { device, confirmed, content } => {
+                transfer = Some(self.send(&device, confirmed, content).await?);
+            }
         }
         self.touch();
-        Ok(())
+        Ok(transfer)
     }
 
     async fn choose_network(&self, key: &str, allow: Option<bool>) -> anyhow::Result<()> {
@@ -352,7 +379,7 @@ impl Agent {
                     "approve" => Decision::Approve,
                     _ => Decision::Refuse,
                 };
-                self.perform(Action::Answer { request: Some(id), decision }).await
+                self.perform(Action::Answer { request: Some(id), decision }).await.map(drop)
             }
             (Subject::File(path), "default") => open::file(&self.session, &path).await,
             (Subject::File(path), "folder") | (Subject::Files(path), "default") => {
@@ -360,7 +387,7 @@ impl Agent {
             }
             (Subject::Link(link), "default") => open::link(&self.session, &link).await,
             (Subject::Network(network), "allow" | "deny") => {
-                self.perform(Action::Network { key: network, allow: Some(key == "allow") }).await
+                self.perform(Action::Network { key: network, allow: Some(key == "allow") }).await.map(drop)
             }
             _ => Ok(()),
         }

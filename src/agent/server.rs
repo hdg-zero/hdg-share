@@ -21,8 +21,8 @@ use crate::{
 
 type Line = Rc<str>;
 
-/// Longueur maximale d'une demande, très au-dessus de la plus longue.
-const MAX_REQUEST: u64 = 64 * 1024;
+/// Longueur maximale d'une demande : un long texte, ou des milliers de chemins.
+const MAX_REQUEST: u64 = 8 << 20;
 
 struct Client {
     lines: mpsc::Sender<Line>,
@@ -119,7 +119,7 @@ async fn serve(agent: Rc<Agent>, id: u64, stream: UnixStream) {
             Ok(request) => request,
             Err(error) => {
                 let error = Some(format!("demande invalide : {error}"));
-                agent.clients.send(id, encode(&Reply::<()>::Result { id: 0, error }));
+                agent.clients.send(id, encode(&Reply::<()>::Result { id: 0, error, transfer: None }));
                 continue;
             }
         };
@@ -135,8 +135,11 @@ async fn serve(agent: Rc<Agent>, id: u64, stream: UnixStream) {
         // Une action peut durer : les suivantes n'attendent pas.
         let agent = agent.clone();
         spawn_local(async move {
-            let error = agent.perform(request.action).await.err().map(|error| format!("{error:#}"));
-            agent.clients.send(id, encode(&Reply::<()>::Result { id: request.id, error }));
+            let (transfer, error) = match agent.perform(request.action).await {
+                Ok(transfer) => (transfer, None),
+                Err(error) => (None, Some(format!("{error:#}"))),
+            };
+            agent.clients.send(id, encode(&Reply::<()>::Result { id: request.id, error, transfer }));
         });
     }
     agent.clients.0.borrow_mut().remove(&id);

@@ -23,6 +23,12 @@ pub(crate) struct State {
     pub requests: Vec<Request>,
     pub transfers: Vec<Transfer>,
     pub devices: Vec<Device>,
+    /// Appareils visibles, à qui l'on peut envoyer.
+    #[serde(default)]
+    pub nearby: Vec<Nearby>,
+    /// Bilan des derniers envois depuis ce poste, du plus récent au plus ancien, oublié à l'arrêt du service.
+    #[serde(default)]
+    pub sent: Vec<Sent>,
     /// Derniers fichiers reçus, du plus récent au plus ancien. Un texte n'y est jamais.
     pub history: Vec<Received>,
     /// Ce qui empêche une partie du fonctionnement, en une phrase chacun.
@@ -72,9 +78,44 @@ pub(crate) enum Decision {
     Refuse,
 }
 
+/// Appareil visible, dont le certificat a été vérifié.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Nearby {
+    pub fingerprint: String,
+    pub name: String,
+    pub model: Option<String>,
+    /// « mobile », « desktop »…
+    pub kind: Option<String>,
+    pub address: String,
+    pub approved: bool,
+    /// Un appareil approuvé porte déjà ce nom, avec un autre certificat.
+    pub impostor: bool,
+}
+
+/// Envoi terminé, depuis ce poste.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Sent {
+    pub id: u64,
+    pub device: String,
+    /// « photo.jpg », « 3 fichiers » ou « un texte ». Jamais le texte lui-même.
+    pub summary: String,
+    pub files: usize,
+    pub files_done: usize,
+    pub size: u64,
+    pub date: String,
+    /// Pourquoi tout n'est pas arrivé.
+    pub error: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Transfer {
     pub id: u64,
+    /// Depuis ce poste, et non vers lui.
+    #[serde(default)]
+    pub outgoing: bool,
+    /// L'autre appareil n'a pas encore accepté.
+    #[serde(default)]
+    pub waiting: bool,
     pub device: String,
     /// Fichier en cours.
     pub file: String,

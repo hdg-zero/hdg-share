@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from lab import PHONE, USER, Lab, Networks, Phone, as_user, until
+from lab import PHONE, USER, Lab, Networks, Phone, Receiver, as_user, until
 
 
 @pytest.fixture(scope="session")
@@ -67,3 +67,14 @@ def phone(lab, tmp_path):
     phone.approve()
     lab.desk.events.clear()
     return phone
+
+
+@pytest.fixture
+def receiver(lab, tmp_path):
+    """Téléphone approuvé et visible, qui accepte tout ce qu'on lui envoie."""
+    receiver = Receiver(lab, tmp_path / "tel")
+    receiver.approve()
+    receiver.show()
+    receiver.requests.clear()
+    lab.desk.events.clear()
+    return receiver

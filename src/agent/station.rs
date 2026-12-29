@@ -24,10 +24,10 @@ use super::{
     now,
 };
 use crate::protocol::{
-    client,
+    client::{self, Target},
     discovery::Discovery,
-    dto::Announcement,
-    server::{Receiver as _, Server, listen},
+    dto::Device,
+    server::{Server, listen},
 };
 
 /// Une connexion change plusieurs fois d'état en s'établissant.
@@ -123,6 +123,7 @@ impl Agent {
                     && allowed(network) == Some(true)
             })
         });
+        self.lose_devices(paused);
         for network in &networks {
             match allowed(network) {
                 Some(true) => {
@@ -206,7 +207,7 @@ impl Agent {
 
     /// Se présente aux appareils du réseau, et répond à ceux qui s'annoncent.
     async fn discover(self: Rc<Self>, network: Network, discovery: Rc<Discovery>, announce: Rc<Notify>) {
-        let device = self.local();
+        let device = self.presentation();
         let announcing = async {
             loop {
                 discovery.announce(&device).await;
@@ -225,21 +226,19 @@ impl Agent {
                         continue;
                     }
                 };
-                if !self.should_answer(&network, ip, &message) {
+                if message.device.fingerprint == self.identity.fingerprint
+                    || !self.should_greet(&network, ip, &message.device)
+                {
                     continue;
                 }
                 let Ok(place) = places.clone().try_acquire_owned() else { continue };
                 let (agent, discovery, device) = (self.clone(), discovery.clone(), device.clone());
-                let interface = network.interface.clone();
+                let network = network.clone();
                 spawn_local(async move {
                     let _place = place;
-                    let address = SocketAddrV4::new(ip, message.device.port);
-                    let fingerprint = &message.device.fingerprint;
-                    let sent =
-                        client::register(&agent.identity, &device, &interface, address, fingerprint).await;
-                    match sent {
-                        Ok(()) => agent.contacted(ip),
-                        Err(_) => drop(discovery.answer(&device).await),
+                    // Une réponse à notre annonce n'en appelle pas d'autre.
+                    if !agent.greet(&network, ip, &message.device).await && message.announce {
+                        let _ = discovery.answer(&device).await;
                     }
                 });
             }
@@ -247,21 +246,30 @@ impl Agent {
         tokio::join!(announcing, answering);
     }
 
-    /// Faut-il se présenter à l'auteur de cette annonce ?
-    fn should_answer(&self, network: &Network, ip: Ipv4Addr, message: &Announcement) -> bool {
-        let device = &message.device;
-        if device.fingerprint == self.identity.fingerprint || !network.contains(ip) {
-            return false;
-        }
-        if !message.announce {
-            // Réponse à notre annonce.
-            self.contacted(ip);
+    /// Faut-il se présenter à cet appareil ? Il répète son annonce, et peut répondre par deux voies à la fois.
+    pub(super) fn should_greet(&self, network: &Network, ip: Ipv4Addr, device: &Device) -> bool {
+        if !network.contains(ip) {
             return false;
         }
         let mut answered = self.answered.borrow_mut();
         answered.retain(|_, date| date.elapsed() < REPEATED);
-        // Jamais en clair : un appareil réglé sans chiffrement ne peut rien envoyer ici.
+        // Jamais en clair : avec un appareil réglé sans chiffrement, rien ne s'échange.
         device.protocol == "https" && device.port != 0 && answered.insert(ip, Instant::now()).is_none()
+    }
+
+    /// Se présente à un appareil. `true` s'il a répondu, et prouvé qu'il a le certificat annoncé.
+    pub(super) async fn greet(&self, network: &Network, ip: Ipv4Addr, device: &Device) -> bool {
+        let target = Target {
+            interface: network.interface.clone(),
+            address: SocketAddrV4::new(ip, device.port),
+            fingerprint: device.fingerprint.clone(),
+        };
+        let greeted = client::register(&self.identity, &self.presentation(), &target).await.is_ok();
+        if greeted {
+            self.contacted(ip);
+            self.met(ip, device);
+        }
+        greeted
     }
 
     /// Un appareil du réseau nous a atteints, ou nous l'avons atteint.
@@ -275,8 +283,20 @@ impl Agent {
         }
     }
 
-    /// Se présente à nouveau sur tous les réseaux ouverts.
+    /// Réseau choisi où se trouve une adresse.
+    pub(super) fn network_of(&self, ip: Ipv4Addr) -> Option<Network> {
+        let (connected, stations) = (self.connected.borrow(), self.stations.borrow());
+        connected.iter().find(|network| network.contains(ip) && stations.contains_key(&network.key)).cloned()
+    }
+
+    /// Coupé quand le réseau est quitté ou n'est plus choisi.
+    pub(super) fn leaving(&self, key: &str) -> Option<CancellationToken> {
+        self.stations.borrow().get(key).map(|station| station.connections.clone())
+    }
+
+    /// Se présente à nouveau sur tous les réseaux ouverts. Les appareils encore là répondent aussitôt.
     pub(super) fn announce(&self) {
+        self.forget_silent();
         for station in self.stations.borrow().values() {
             station.announce.notify_one();
         }

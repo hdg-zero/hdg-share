@@ -109,7 +109,7 @@ fn refuse<T>(status: StatusCode, message: &str) -> Result<T, Refusal> {
 }
 
 impl Inbox {
-    fn number(&self) -> u64 {
+    pub(super) fn number(&self) -> u64 {
         self.next.set(self.next.get() + 1);
         self.next.get()
     }
@@ -168,6 +168,8 @@ impl Session {
         let files = self.files.borrow();
         Transfer {
             id: self.id,
+            outgoing: false,
+            waiting: false,
             device: self.device.clone(),
             file: self.current.borrow().clone(),
             files: files.len(),
@@ -472,7 +474,7 @@ fn file_names(offer: &Offer) -> Vec<String> {
 
 impl Receiver for Rc<Agent> {
     fn local(&self) -> Device {
-        Device::local(&self.settings.name, &self.identity.fingerprint)
+        self.presentation()
     }
 
     fn offer_limit(&self, peer: &Peer) -> usize {
@@ -482,8 +484,20 @@ impl Receiver for Rc<Agent> {
         if approved { 16 << 20 } else { 1 << 20 }
     }
 
-    fn register(&self, peer: &Peer, _: &Device) {
+    fn register(&self, peer: &Peer, device: &Device) {
         self.contacted(peer.ip);
+        match &peer.fingerprint {
+            Some(proven) if proven.eq_ignore_ascii_case(&device.fingerprint) => self.met(peer.ip, device),
+            Some(_) => {}
+            // Une ancienne version ne montre pas son certificat ici, mais le montre si on l'appelle.
+            None => {
+                let Some(network) = self.network_of(peer.ip) else { return };
+                if self.should_greet(&network, peer.ip, device) {
+                    let (agent, ip, device) = (self.clone(), peer.ip, device.clone());
+                    spawn_local(async move { agent.greet(&network, ip, &device).await });
+                }
+            }
+        }
     }
 
     async fn prepare(&self, peer: &Peer, offer: Offer) -> Result<Option<Accepted>, Refusal> {
@@ -571,6 +585,9 @@ impl Receiver for Rc<Agent> {
 
     fn cancel(&self, peer: &Peer, session: Option<&str>) {
         let Some(fingerprint) = peer.fingerprint.as_ref() else { return };
+        if let Some(session) = session {
+            self.outbox.stopped_by(fingerprint, session);
+        }
         // Avant l'accord, le téléphone ne connaît pas encore le numéro de l'envoi.
         self.inbox.requests.borrow_mut().retain(|_, pending| pending.view.fingerprint != *fingerprint);
         let sessions = self.inbox.sessions.borrow();

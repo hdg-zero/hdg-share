@@ -11,7 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from lab import PHONE, Lab, Networks, Phone, memory, until
+from lab import PHONE, Lab, Networks, Receiver, memory, until
 
 
 def activity(pid):
@@ -53,7 +53,7 @@ def main():
         # Les annonces du démarrage durent 2,6 s.
         time.sleep(4)
         rest("hdg-share au repos", lab.pid(), seconds)
-        phone = Phone(lab, folder / "tel")
+        phone = Receiver(lab, folder / "tel")
         phone.approve()
         size = 1 << 30
         _, accepted = phone.prepare({"gros": {"size": size}})
@@ -73,6 +73,28 @@ def main():
         connection.close()
         time.sleep(4)
         rest("hdg-share après 1 Gio", lab.pid(), seconds)
+        # Le même poids dans l'autre sens.
+        big = folder / "gros"
+        with open(big, "wb") as file:
+            for _ in range(1 << 10):
+                file.write(block)
+
+        def store(handler, _query, length):
+            while length:
+                length -= len(handler.rfile.read(min(length, 1 << 20)))
+            return 200
+
+        phone.store = store
+        phone.show()
+        sending, peak, start = lab.outgoing(big), 0, time.monotonic()
+        while sending.poll() is None:
+            peak = max(peak, memory(lab.pid())[0])
+            time.sleep(0.02)
+        assert sending.returncode == 0, sending.stderr.read()
+        speed = size / (time.monotonic() - start) / 1e6
+        print(f"{'hdg-share en envoyant 1 Gio':<34} {peak / 1024:5.1f} Mio résidents au plus, {speed:.0f} Mo/s")
+        time.sleep(4)
+        rest("hdg-share après cet envoi", lab.pid(), seconds)
         # Le client de LocalSend, qui exige un terminal, sert de point de comparaison.
         env = {**lab.env, "XDG_CONFIG_HOME": str(folder / "config-reference"), "LOCALSEND_ALIAS": "reference"}
         command = networks.inside("tel2", ["script", "-qec", PHONE, "/dev/null"])
