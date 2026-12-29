@@ -4,6 +4,17 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-29
+
+### Corrigé
+- Un téléphone reste introuvable quand le Wi-Fi ou son économie d'énergie retient les annonces, ou quand un pare-feu bloque sa réponse. Une recherche se présente maintenant aux adresses connues, puis à toutes celles des réseaux choisis, comme le fait LocalSend.
+- Un téléphone toujours là, mais silencieux depuis 30 s, disparaissait de la liste.
+- Choisir des fichiers ou un dossier ouvre le sélecteur du bureau, par le portail XDG, et non celui que Qt dessine à défaut.
+
+### Modifié
+- Un téléphone qui vient d'envoyer quelque chose est aussitôt proposé comme destinataire.
+- `hdg-share nearby` cherche pendant 4 secondes.
+
 ## [0.2.0] - 2026-12-29
 
 ### Ajouté
@@ -29,6 +40,7 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
 - Service systemd utilisateur, lié à la session graphique et non activé d'office.
 - Paquet Arch, pages de manuel et complétions bash, zsh et fish.
 
-[Unreleased]: https://github.com/hdg-zero/hdg-share/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/hdg-zero/hdg-share/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/hdg-zero/hdg-share/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/hdg-zero/hdg-share/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/hdg-zero/hdg-share/releases/tag/v0.1.0

@@ -1,6 +1,6 @@
 [package]
 name = "hdg-share"
-version = "0.2.0"
+version = "0.2.1"
 description = "Échange fichiers, liens et textes avec un téléphone, par LocalSend"
 edition = "2024"
 rust-version = "1.95"

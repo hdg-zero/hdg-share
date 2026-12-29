@@ -365,7 +365,7 @@ const SCENARIOS = [
   ]],
   ["Du bureau au téléphone", [
     ["ui", "agent", "Qui est là ?", "Vue Envoi ouverte, la fenêtre demande au service de chercher. Fermée, plus rien ne cherche."],
-    ["agent", "phone", "Montre ton certificat", "LocalSend, ouvert sur le téléphone, répond. Il n'est listé que s'il prouve le certificat qu'il annonce."],
+    ["agent", "phone", "Montre ton certificat", "Le service s'annonce, puis se présente à chaque adresse du réseau choisi : le téléphone est trouvé même si le Wi-Fi retient les annonces. Il n'est listé que s'il prouve le certificat qu'il annonce."],
     ["cli", "agent", "Envoyer", "« hdg-share send photo.jpg », ou Entrée dans la fenêtre. Un appareil jamais approuvé demande une confirmation."],
     ["agent", "phone", "Accepter ?", "Le téléphone reçoit les noms et les tailles, et pose la question à son propriétaire."],
     ["disk", "phone", "Le fichier part", "Lu au rythme du réseau, quel que soit son poids. Si le certificat n'est pas celui choisi, la connexion échoue avant le premier octet."],

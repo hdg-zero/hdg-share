@@ -29,7 +29,8 @@ NetworkManager, le serveur de notifications, le portail, Mullvad et les pare-feu
 - Hyprland, le shell hdg-hyprland et cliphist ;
 - Mullvad connecté, et de vraies règles ufw, firewalld ou nftables ;
 - un disque FAT ou exFAT ;
-- le glisser-déposer vers la fenêtre, et la validation du sélecteur de fichiers : seule son ouverture est essayée.
+- le glisser-déposer vers la fenêtre ;
+- le sélecteur de fichiers de hdg-files : le portail est simulé dans les essais.
 
 ## Ce qui n'est pas pris en charge
 
@@ -41,6 +42,7 @@ NetworkManager, le serveur de notifications, le portail, Mullvad et les pare-feu
 | Réseaux IPv6 seuls | LocalSend annonce en IPv4 |
 | Réseaux non gérés par NetworkManager | Aucun : hdg-share ne sait pas les reconnaître |
 | Reprise d'un fichier coupé | Le protocole ne la prévoit pas : renvoyer le fichier |
+| Trouver un téléphone au-delà des 254 adresses voisines, si la multidiffusion est filtrée | Ouvrir LocalSend sur le téléphone, qui cherche aussi l'ordinateur |
 | Port différent de 53317 | Aucun : c'est celui que les téléphones cherchent |
 
 ## Particularités à connaître
