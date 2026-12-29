@@ -4,8 +4,10 @@ téléphone, un vrai compositeur pour le presse-papiers. Seuls NetworkManager et
 Demande les droits de root, dans une machine jetable ou un conteneur. hdg-share y tourne sans aucun droit.
 """
 
+import contextlib
 import hashlib
 import http.client
+import http.server
 import json
 import os
 import pwd
@@ -18,7 +20,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 PROGRAM = os.environ.get("HDG_SHARE", str(ROOT / "target/debug/hdg-share"))
@@ -171,6 +173,7 @@ class Lab:
         self.run_folder = Path(tempfile.mkdtemp(prefix="hdg-"))
         self.downloads = folder / "Téléchargements"
         self.processes = {}
+        self.receivers = []
         config = folder / "config"
         config.mkdir(exist_ok=True)
         (config / "user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME/Téléchargements"\n')
@@ -233,6 +236,8 @@ class Lab:
         return self.processes["agent"].pid
 
     def close(self):
+        for receiver in self.receivers:
+            receiver.stop()
         for name in list(self.processes):
             self.stop(name, signal.SIGKILL)
         for desk in (self.desk, self.manager):
@@ -242,12 +247,24 @@ class Lab:
 
     # --- hdg-share ---------------------------------------------------------------------
 
-    def cli(self, *arguments, check=True):
-        command = self.networks.inside("pc", as_user([PROGRAM, *arguments]))
-        result = subprocess.run(command, env=self.env, capture_output=True, text=True, timeout=30, check=False)
+    def command(self, *arguments):
+        return self.networks.inside("pc", as_user([PROGRAM, *map(str, arguments)]))
+
+    def cli(self, *arguments, check=True, text=None):
+        result = subprocess.run(
+            self.command(*arguments), env=self.env, capture_output=True, text=True, timeout=30, check=False,
+            input=text,
+        )
         if check:
             assert result.returncode == 0, result.stderr + result.stdout
         return result
+
+    def outgoing(self, *arguments):
+        """Commence un envoi en ligne de commande, sans attendre sa fin."""
+        return subprocess.Popen(
+            self.command("--json", "send", *arguments), env=self.env, text=True,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
 
     def state(self):
         return json.loads(self.cli("--json", "status").stdout)
@@ -295,6 +312,37 @@ class Lab:
             return process
         process.output, _ = process.communicate(timeout=60)
         return process
+
+
+class Terminal:
+    """Le vrai client de LocalSend en attente d'un envoi. Il exige un terminal, et y répond par une touche."""
+
+    def __init__(self, lab, phone="tel1", alias="Pixel de test"):
+        self.folder = lab.folder / f"recu-{phone}"
+        self.folder.mkdir(exist_ok=True)
+        config = lab.folder / f"config-{phone}"
+        config.mkdir(exist_ok=True)
+        self.journal = lab.folder / f"terminal-{phone}.log"
+        env = {
+            **lab.env, "XDG_CONFIG_HOME": str(config), "LOCALSEND_ALIAS": alias, "HOME": str(config),
+            "LOCALSEND_DESTINATION": str(self.folder), "TERM": "xterm", "COLUMNS": "200",
+        }
+        command = lab.networks.inside(phone, ["script", "-qefc", PHONE, "/dev/null"])
+        self.process = subprocess.Popen(
+            command, env=env, stdin=subprocess.PIPE, stdout=open(self.journal, "wb"), stderr=subprocess.STDOUT
+        )
+        lab.processes[f"terminal-{phone}"] = self.process
+        until(lambda: any(device["name"] == alias for device in lab.state()["nearby"]), what=f"{alias} visible")
+
+    def key(self, key):
+        self.process.stdin.write(key.encode())
+        self.process.stdin.flush()
+
+    def screen(self):
+        return self.journal.read_text(errors="replace")
+
+    def files(self):
+        return sorted(str(path.relative_to(self.folder)) for path in self.folder.rglob("*") if path.is_file())
 
 
 class Phone:
@@ -368,6 +416,98 @@ class Phone:
         assert self.upload(accepted, b"")[0] == 200
         self.lab.desk.wait("notification", number + 1)
         (self.lab.downloads / "approbation").unlink()
+
+
+class Receiver(Phone):
+    """Téléphone écrit à la main qui reçoit, bien ou mal. `accept` et `store` se remplacent pour le faire mal."""
+
+    def __init__(self, lab, folder, name="Pixel", space="tel1", shown=None):
+        super().__init__(lab, folder, name, space)
+        self.requests, self.offers, self.received = [], [], {}
+        # Ce qu'il annonce, si ce n'est pas son vrai certificat.
+        self.shown = shown or self.fingerprint
+        self.accept = lambda offer: (200, {"sessionId": "s1", "files": {key: f"jeton {key}" for key in offer["files"]}})
+        self.store = None
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(self.certificate, self.key)
+        self.listener = lab.networks.socket(space)
+        self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.listener.bind(("0.0.0.0", PORT))
+        self.listener.listen(16)
+        receiver = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_POST(self):
+                url = urlsplit(self.path)
+                route, query = url.path.rsplit("/", 1)[1], dict(parse_qsl(url.query))
+                receiver.requests.append((route, query))
+                length = int(self.headers["Content-Length"])
+                if route == "upload" and receiver.store:
+                    status, answer = receiver.store(self, query, length), None
+                    if status is None:
+                        self.close_connection = True
+                        return
+                elif route == "upload":
+                    content = self.rfile.read(length)
+                    if len(content) < length:
+                        self.close_connection = True
+                        return
+                    receiver.received[query["fileId"]] = content
+                    status, answer = 200, None
+                else:
+                    body = self.rfile.read(length)
+                    status, answer = 200, receiver.info(fingerprint=receiver.shown)
+                    if route == "prepare-upload":
+                        receiver.offers.append(json.loads(body))
+                        status, answer = receiver.accept(receiver.offers[-1])
+                data = json.dumps(answer).encode() if answer is not None else b""
+                self.send_response(status)
+                if status != 204:
+                    self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *_):
+                pass
+
+        def serve(raw, address):
+            try:
+                raw.settimeout(30)
+                Handler(context.wrap_socket(raw, server_side=True), address, None)
+            except OSError:
+                pass
+            finally:
+                raw.close()
+
+        def accept():
+            while True:
+                try:
+                    raw, address = self.listener.accept()
+                except OSError:
+                    return
+                threading.Thread(target=serve, args=(raw, address), daemon=True).start()
+
+        threading.Thread(target=accept, daemon=True).start()
+        lab.receivers.append(self)
+
+    def show(self, to=PC, **changes):
+        """Se montre, comme LocalSend en réponse à une recherche."""
+        info = {"fingerprint": self.shown, **changes}
+        return self.post("register", self.info(**info), self.open(to))
+
+    def routes(self):
+        return [route for route, _ in self.requests]
+
+    def names(self):
+        return {file["fileName"]: file for file in self.offers[-1]["files"].values()}
+
+    def stop(self):
+        # Fermer ne suffit pas : le fil qui attend une connexion garderait le port ouvert.
+        with contextlib.suppress(OSError):
+            self.listener.shutdown(socket.SHUT_RDWR)
+        self.listener.close()
 
 
 def memory(pid):

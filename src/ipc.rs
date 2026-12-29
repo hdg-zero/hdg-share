@@ -1,5 +1,7 @@
 //! Dialogue entre le service et ses clients : une ligne JSON par message, sur une socket de la session.
 
+use std::path::PathBuf;
+
 use anyhow::{Context as _, bail};
 use serde::{Deserialize, Serialize};
 use tokio::{
@@ -59,15 +61,42 @@ pub(crate) enum Action {
         transfer: u64,
     },
     ClearHistory,
-    /// Se présenter à nouveau aux appareils du réseau.
+    /// Chercher les appareils du réseau, et se présenter à eux.
     Announce,
+    Send {
+        /// Empreinte d'un appareil visible.
+        device: String,
+        /// Nécessaire si l'appareil n'est pas approuvé.
+        #[serde(default)]
+        confirmed: bool,
+        content: Content,
+    },
+}
+
+/// Ce qu'il faut envoyer.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Content {
+    /// Chemins absolus de fichiers et de dossiers.
+    Files(Vec<PathBuf>),
+    Text(String),
+    /// Le texte du presse-papiers.
+    Clipboard,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub(crate) enum Reply<S> {
-    State { state: S },
-    Result { id: u64, error: Option<String> },
+    State {
+        state: S,
+    },
+    Result {
+        id: u64,
+        error: Option<String>,
+        /// Numéro de l'envoi commencé.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transfer: Option<u64>,
+    },
 }
 
 pub(crate) struct Client {
@@ -86,6 +115,15 @@ impl Client {
 
     /// Fait exécuter une action, et rend l'état s'il a été envoyé avant la réponse.
     pub(crate) async fn call(&mut self, action: Action) -> anyhow::Result<Option<State>> {
+        self.exchange(action).await.map(|(state, _)| state)
+    }
+
+    /// Commence un envoi, et rend son numéro.
+    pub(crate) async fn send(&mut self, action: Action) -> anyhow::Result<u64> {
+        self.exchange(action).await?.1.context("le service n'a pas donné de numéro à l'envoi")
+    }
+
+    async fn exchange(&mut self, action: Action) -> anyhow::Result<(Option<State>, Option<u64>)> {
         let mut line = serde_json::to_vec(&Request { id: 1, action })?;
         line.push(b'\n');
         self.writer.write_all(&line).await?;
@@ -94,13 +132,28 @@ impl Client {
             match self.receive().await? {
                 Reply::State { state } => last = Some(state),
                 Reply::Result { error: Some(error), .. } => bail!(error),
-                Reply::Result { .. } => return Ok(last),
+                Reply::Result { transfer, .. } => return Ok((last, transfer)),
             }
         }
     }
 
     pub(crate) async fn status(&mut self) -> anyhow::Result<State> {
         self.call(Action::Status).await?.context("le service n'a pas donné son état")
+    }
+
+    /// Interrompt un envoi, s'il n'est pas déjà fini, et rend l'état.
+    pub(crate) async fn cancel(&mut self, transfer: u64) -> anyhow::Result<State> {
+        let _ = self.call(Action::Cancel { transfer }).await;
+        self.status().await
+    }
+
+    /// Prochain état, une fois abonné.
+    pub(crate) async fn next(&mut self) -> anyhow::Result<State> {
+        loop {
+            if let Reply::State { state } = self.receive().await? {
+                return Ok(state);
+            }
+        }
     }
 
     async fn receive(&mut self) -> anyhow::Result<Reply<State>> {
@@ -124,6 +177,15 @@ mod tests {
         assert_eq!(
             action(r#"{"method":"network","params":{"key":"a","allow":null}}"#),
             Action::Network { key: "a".into(), allow: None }
+        );
+        let send = |content| Action::Send { device: "AB".into(), confirmed: false, content };
+        assert_eq!(
+            action(r#"{"method":"send","params":{"device":"AB","content":{"files":["/a"]}}}"#),
+            send(Content::Files(vec!["/a".into()]))
+        );
+        assert_eq!(
+            action(r#"{"method":"send","params":{"device":"AB","content":"clipboard"}}"#),
+            send(Content::Clipboard)
         );
     }
 }

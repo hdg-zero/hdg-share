@@ -32,6 +32,31 @@ Un fichier du même nom n'est jamais remplacé : le nouveau devient `photo (1).j
 
 Sous hdg-hyprland, cliphist garde l'historique du presse-papiers : un texte reçu y entre comme un texte copié à la main.
 
+## Envoyer au téléphone
+
+1. Sur le téléphone, ouvrir LocalSend. Il suffit qu'il soit à l'écran.
+2. Sur l'ordinateur, choisir quoi envoyer, puis à qui :
+
+| Depuis | Comment |
+| --- | --- |
+| La fenêtre | Vue **Envoi** : `F` pour des fichiers, `V` pour le texte du presse-papiers, ou déposer des fichiers. `Entrée` envoie au premier appareil |
+| Un terminal | `hdg-share send photo.jpg Vacances/` ou `hdg-share send --clipboard` |
+| Un gestionnaire de fichiers | Une action qui lance `hdg-share ui` suivi des fichiers : il ne reste qu'à choisir le téléphone |
+
+3. Accepter sur le téléphone. LocalSend peut le faire seul : réglage **Sauvegarde rapide**, limité aux favoris de préférence.
+
+Un dossier garde ses sous-dossiers. Les liens symboliques qu'il contient ne sont pas suivis. Plusieurs envois vers le même téléphone se suivent, car il n'en accepte qu'un à la fois.
+
+| Appareil | Règle |
+| --- | --- |
+| **Approuvé** | Se désigne par son nom. Sans `--to`, l'envoi va au seul téléphone approuvé |
+| **Jamais approuvé** | Demande une seconde pression dans la fenêtre, ou son empreinte en ligne de commande. Lui envoyer ne l'approuve pas |
+| **Même nom qu'un appareil approuvé** | Signalé. Il n'a pas le même certificat : ce n'est pas lui |
+
+La liste ne montre que des appareils vus sur un réseau choisi, et qui ont prouvé leur certificat. En pause, elle est vide ; un envoi déjà commencé se termine.
+
+> Un texte ne se donne jamais en argument : il serait visible des autres programmes et de l'historique du terminal. Le faire passer par l'entrée standard, avec `-`.
+
 ## Fenêtre
 
 `hdg-share ui` l'ouvre ou la ramène au premier plan. `hdg-share ui --toggle` la ferme si elle est ouverte. Sa classe est `hdg-share`. Fenêtre fermée, seul le service tourne.
@@ -39,9 +64,10 @@ Sous hdg-hyprland, cliphist garde l'historique du presse-papiers : un texte reç
 | Vue | Contenu |
 | --- | --- |
 | **1 · Réception** | Demandes, envois en cours, derniers fichiers |
-| **2 · Appareils** | Téléphones approuvés, nom et empreinte de cet ordinateur |
-| **3 · Réseaux** | Où recevoir |
-| **4 · Diagnostic** | Ce qui empêche de recevoir, et la commande à copier |
+| **2 · Envoi** | Quoi envoyer, à qui, envois en cours et derniers bilans |
+| **3 · Appareils** | Téléphones approuvés, nom et empreinte de cet ordinateur |
+| **4 · Réseaux** | Où échanger |
+| **5 · Diagnostic** | Ce qui empêche l'échange, et la commande à copier |
 
 ### Clavier
 
@@ -49,10 +75,12 @@ Sous hdg-hyprland, cliphist garde l'historique du presse-papiers : un texte reç
 | --- | --- |
 | `↑` `↓` `Début` `Fin` | Changer de ligne |
 | `Tab` `Maj+Tab` | Passer d'un élément à l'autre |
-| `Entrée` | Ouvrir un fichier, répondre, activer un bouton |
+| `Entrée` | Ouvrir un fichier, répondre, envoyer, activer un bouton |
 | `Maj+Entrée` | Ouvrir le dossier du fichier |
-| `Suppr` | Retirer un téléphone. Une seconde pression confirme |
-| `1` à `4` | Changer de vue, sur un clavier QWERTY comme AZERTY |
+| `Suppr` | Retirer un téléphone, après une seconde pression, ou un fichier à envoyer |
+| `1` à `5` | Changer de vue, sur un clavier QWERTY comme AZERTY |
+| `F` | Choisir des fichiers à envoyer |
+| `V` | Envoyer le texte du presse-papiers |
 | `P` | Suspendre ou reprendre la réception |
 | `O` | Ouvrir le dossier de réception |
 | `Échap` `Ctrl+W` `Ctrl+Q` | Fermer |
@@ -63,7 +91,11 @@ Sous hdg-hyprland, cliphist garde l'historique du presse-papiers : un texte reç
 | --- | --- |
 | `hdg-share` | État : réseaux, demandes et envois en cours |
 | `hdg-share accept` `approve` `refuse` `[DEMANDE]` | Répond à une demande, la plus ancienne par défaut |
-| `hdg-share cancel ENVOI` | Interrompt un envoi en cours |
+| `hdg-share send [--to APPAREIL] FICHIER…` | Envoie, et attend la fin. `Ctrl+C` interrompt, des deux côtés |
+| `hdg-share send --clipboard` | Envoie le texte du presse-papiers |
+| `… \| hdg-share send -` | Envoie un texte lu sur l'entrée standard, 1 Mio au plus |
+| `hdg-share nearby` | Cherche les appareils visibles pendant 3 secondes |
+| `hdg-share cancel ENVOI` | Interrompt un envoi en cours, reçu ou émis |
 | `hdg-share devices` | Téléphones approuvés |
 | `hdg-share forget APPAREIL` | Retire un téléphone, par son nom ou le début de son empreinte |
 | `hdg-share files [--clear]` | Derniers fichiers reçus, ou vide la liste sans toucher aux fichiers |
@@ -72,24 +104,27 @@ Sous hdg-hyprland, cliphist garde l'historique du presse-papiers : un texte reç
 | `hdg-share network [list]` | Réseaux connectés et choix retenus |
 | `hdg-share network allow` `deny` `[RÉSEAU]` | Reçoit, ou jamais, sur ce réseau. L'actuel par défaut |
 | `hdg-share network forget RÉSEAU` | La question sera posée à nouveau |
+| `hdg-share ui [--toggle] [FICHIER…]` | Fenêtre, avec des fichiers prêts à partir s'il y en a |
 | `hdg-share doctor [--phone IP]` | Diagnostic |
 
 Une commande sort avec 0 en cas de succès, 1 en cas d'échec et 2 pour une syntaxe refusée. `doctor` sort avec 1 s'il trouve une erreur.
 
 ### JSON
 
-`--json` fonctionne avec toutes les commandes. Une action rend le nouvel état.
+`--json` fonctionne avec toutes les commandes. Une action rend le nouvel état, et `send` le bilan de l'envoi.
 
 ```sh
 hdg-share --json | jq '.receiving'                          # peut-on recevoir en ce moment ?
 hdg-share --json | jq '.requests[] | {id, name, summary}'   # demandes en attente
 hdg-share files --json | jq -r '.[0].path'                  # dernier fichier reçu
+hdg-share nearby --json | jq -r '.[] | select(.approved) | .name'
+hdg-share send --json rapport.pdf | jq '{files_done, size, error}'
 hdg-share doctor --json | jq -r '.[] | select(.verdict == "error") | .fix'
 ```
 
 ## Réseaux
 
-Rien n'est reçu sur un réseau que vous n'avez pas choisi : l'ordinateur y est invisible, et son port fermé. La question est posée une fois par nouveau réseau protégé. Sur un Wi-Fi sans mot de passe, elle ne l'est jamais : l'autoriser demande `hdg-share network allow`, ou une double confirmation dans la fenêtre.
+Rien n'est reçu ni envoyé sur un réseau que vous n'avez pas choisi : l'ordinateur y est invisible, et son port fermé. La question est posée une fois par nouveau réseau protégé. Sur un Wi-Fi sans mot de passe, elle ne l'est jamais : l'autoriser demande `hdg-share network allow`, ou une double confirmation dans la fenêtre.
 
 Le partage de connexion du téléphone est un Wi-Fi comme un autre : il s'autorise de la même façon.
 

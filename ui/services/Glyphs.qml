@@ -15,6 +15,7 @@ QtObject {
     readonly property string play: "\u{F040A}"
     readonly property string receive: "\u{F0120}"
     readonly property string remove: "\u{F0A7A}"
+    readonly property string send: "\u{F048A}"
     readonly property string warning: "\u{F002A}"
     readonly property string wifi: "\u{F05A9}"
     readonly property string wifiOpen: "\u{F16B5}"
@@ -23,6 +24,7 @@ QtObject {
     // Vues de la barre latérale.
     readonly property var views: ({
         receive: receive,
+        send: send,
         devices: phone,
         networks: wifi,
         doctor: "\u{F04D9}"

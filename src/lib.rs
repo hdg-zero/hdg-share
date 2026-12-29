@@ -1,4 +1,4 @@
-//! hdg-share : reçoit ce qu'un téléphone envoie avec LocalSend.
+//! hdg-share : échange avec un téléphone, par LocalSend.
 //!
 //! `protocol` parle LocalSend et ne connaît ni bureau, ni réglage. `agent` est le service de session. `cli`,
 //! `doctor` et la fenêtre sont ses clients, par une socket.

@@ -28,7 +28,7 @@ Les essais de bout en bout créent des réseaux et des montages : ils demandent 
 cargo build
 scripts/localsend.sh                 # compile une fois le client qui joue le téléphone
 export LOCALSEND=$PWD/target/localsend/localsend-cli
-scripts/essais.sh                    # réception, sécurité, pannes, diagnostic : environ 2 minutes
+scripts/essais.sh                    # réception, envoi, sécurité, pannes, diagnostic : environ 3 minutes
 scripts/essais.sh e2e -k veille      # une partie seulement
 scripts/essais.sh ui                 # fenêtre, captures dans target/captures
 ```
@@ -37,11 +37,11 @@ scripts/essais.sh ui                 # fenêtre, captures dans target/captures
 | --- | --- |
 | `tests/e2e/lab.py` | Deux réseaux locaux, l'ordinateur et ses téléphones, dans des espaces de noms du noyau |
 | `tests/e2e/bureau.py` | Simule NetworkManager, le serveur de notifications, le portail et le gestionnaire de fichiers |
-| `tests/e2e/test_*.py` | Réception, sécurité, robustesse, diagnostic |
+| `tests/e2e/test_*.py` | Réception, envoi, sécurité, robustesse, diagnostic |
 | `tests/e2e/mesures.py` | Mémoire et réveils |
 | `tests/ui/` | La fenêtre dans sway sans écran, avec un clavier et une souris virtuels |
 
-Deux téléphones servent aux essais : le client en ligne de commande de LocalSend, à un commit épinglé dans `scripts/localsend.sh`, et un client écrit à la main pour ce que le vrai refuse de faire.
+Deux téléphones servent aux essais : le client en ligne de commande de LocalSend, à un commit épinglé dans `scripts/localsend.sh`, et un autre écrit à la main, `Phone` et `Receiver`, pour ce que le vrai refuse de faire.
 
 ## Règles
 

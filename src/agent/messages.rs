@@ -10,7 +10,7 @@ use super::{
     open,
 };
 use crate::{
-    model::Request,
+    model::{Request, Sent},
     protocol::dto::Offer,
     text::{self, Link, count, short_fingerprint, size},
 };
@@ -119,6 +119,28 @@ pub(super) fn received(summary: &Summary) -> Note {
         Some(path) => (Subject::Files(path.clone()), vec![("default", "Ouvrir le dossier")]),
     };
     Note { subject, icon, title, body, buttons, question: false }
+}
+
+/// Bilan d'un envoi depuis ce poste.
+pub(super) fn sent(sent: &Sent) -> Note {
+    match &sent.error {
+        None => {
+            let detail = if sent.files == 1 { sent.summary.clone() } else { count(sent.files, "fichier") };
+            information(
+                "emblem-ok",
+                &format!("Envoyé à {}", sent.device),
+                format!("{detail}, {}", size(sent.size)),
+            )
+        }
+        Some(error) => {
+            let mut body = format!("{}\n{error}", sent.summary);
+            if sent.files_done > 0 {
+                body = format!("{} sur {}\n{error}", sent.files_done, count(sent.files, "fichier"));
+            }
+            let title = if sent.files_done > 0 { "Envoi incomplet à" } else { "Rien n'a été envoyé à" };
+            information("dialog-warning", &format!("{title} {}", sent.device), body)
+        }
+    }
 }
 
 pub(super) fn network(network: &Network) -> Note {

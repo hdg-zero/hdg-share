@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="Documentation interactive de hdg-share : envoi à essayer, carte du système, scénarios pas à pas, diagnostic guidé et commandes.">
+<meta name="description" content="Documentation interactive de hdg-share : échange à essayer, carte du système, scénarios pas à pas, diagnostic guidé et commandes.">
 <title>hdg-share : documentation interactive</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect x='24' y='24' width='464' height='464' rx='120' fill='%23000' stroke='%232b333a' stroke-width='8'/%3E%3Cpath d='M 126 276 V 391 H 386 V 276' fill='none' stroke='%233c464f' stroke-width='50'/%3E%3Cpath d='M 256 196 V 326' fill='none' stroke='%239fb6c6' stroke-width='50'/%3E%3Ccircle cx='256' cy='128' r='32' fill='%23eef1f4'/%3E%3C/svg%3E">
 <style>
@@ -147,13 +147,13 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
 <main id="top">
   <div class="wrap hero">
     <div>
-      <h1>Du téléphone au bureau, sans rien laisser entrer d'autre</h1>
-      <p>Ce que votre téléphone envoie avec LocalSend arrive sur Arch Linux&nbsp;: les fichiers dans Téléchargements, les textes et les liens dans le presse-papiers. Rien à développer ni à configurer sur le téléphone.</p>
+      <h1>Du téléphone au bureau, et retour, sans rien laisser entrer d'autre</h1>
+      <p>Ce que votre téléphone envoie avec LocalSend arrive sur Arch Linux&nbsp;: les fichiers dans Téléchargements, les textes et les liens dans le presse-papiers. Dans l'autre sens, une touche ou une commande suffit. Rien à installer d'autre que LocalSend sur le téléphone.</p>
       <pre tabindex="0"><code>curl -LO https://github.com/hdg-zero/hdg-share/releases/latest/download/hdg-share-x86_64.pkg.tar.zst
 sudo pacman -U hdg-share-x86_64.pkg.tar.zst
 systemctl --user enable --now hdg-share-agent.service
 hdg-share network allow</code></pre>
-      <p>Version 0.1, éprouvée avec le client de LocalSend sur des réseaux simulés, pas encore avec un vrai téléphone&nbsp;: lire les <a href="https://github.com/hdg-zero/hdg-share/blob/main/docs/limites.md">limites</a>.</p>
+      <p>Version 0.2, éprouvée avec le client de LocalSend sur des réseaux simulés, pas encore avec un vrai téléphone&nbsp;: lire les <a href="https://github.com/hdg-zero/hdg-share/blob/main/docs/limites.md">limites</a>.</p>
     </div>
     <div class="shot">
       <img id="shot" src="img/demande.webp" width="860" height="640" alt="">
@@ -246,6 +246,7 @@ const SHOTS = [
   ["Demande", "demande", "Un téléphone inconnu demande à envoyer deux fichiers"],
   ["Réception", "reception", "Derniers fichiers reçus"],
   ["En cours", "envoi", "Un envoi en cours, que l'on peut interrompre"],
+  ["Envoyer", "envoyer", "Trois fichiers prêts à partir vers un téléphone approuvé"],
   ["Appareils", "appareils", "Téléphones approuvés, nom et empreinte de l'ordinateur"],
   ["Réseaux", "reseaux", "Réseaux sur lesquels recevoir"],
   ["Diagnostic", "diagnostic", "Ce qui pourrait empêcher de recevoir"],
@@ -334,7 +335,7 @@ for (const [id, list] of [["where", WHERE], ["who", WHO], ["what", WHAT]]) {
 /* Carte */
 const NODES = {
   phone: ["Téléphone", "L'application LocalSend officielle, sur Android ou iPhone. Elle ignore tout de hdg-share : elle voit un appareil LocalSend."],
-  agent: ["Service", "hdg-share agent, lancé par systemd avec la session graphique. 5,8 Mio de mémoire, et aucun réveil du processeur tant que rien n'arrive."],
+  agent: ["Service", "hdg-share agent, lancé par systemd avec la session graphique. 6,3 Mio de mémoire, et aucun réveil du processeur tant que rien n'arrive."],
   nm: ["NetworkManager", "Annonce chaque changement de réseau, et dit par quel profil on est connecté. C'est ce qui distingue votre Wi-Fi d'un réseau du même nom."],
   disk: ["Fichiers", "Le dossier Téléchargements. Un fichier n'y a de nom qu'une fois complet et vérifié."],
   desk: ["Bureau", "Les notifications, le presse-papiers et le portail qui ouvre les liens."],
@@ -361,6 +362,14 @@ const SCENARIOS = [
     ["agent", "desk", "Presse-papiers", "Le service le confie directement au compositeur, sans lancer de commande où il serait visible."],
     ["agent", "phone", "Bien reçu", "Le téléphone n'affiche un succès que si le presse-papiers a pris le texte."],
     ["agent", "desk", "Ouvrir le lien", "La notification montre le site, pas l'adresse entière. Le portail du bureau l'ouvre si vous le demandez."],
+  ]],
+  ["Du bureau au téléphone", [
+    ["ui", "agent", "Qui est là ?", "Vue Envoi ouverte, la fenêtre demande au service de chercher. Fermée, plus rien ne cherche."],
+    ["agent", "phone", "Montre ton certificat", "LocalSend, ouvert sur le téléphone, répond. Il n'est listé que s'il prouve le certificat qu'il annonce."],
+    ["cli", "agent", "Envoyer", "« hdg-share send photo.jpg », ou Entrée dans la fenêtre. Un appareil jamais approuvé demande une confirmation."],
+    ["agent", "phone", "Accepter ?", "Le téléphone reçoit les noms et les tailles, et pose la question à son propriétaire."],
+    ["disk", "phone", "Le fichier part", "Lu au rythme du réseau, quel que soit son poids. Si le certificat n'est pas celui choisi, la connexion échoue avant le premier octet."],
+    ["agent", "desk", "Envoyé", "La notification dit ce qui est arrivé, ou pourquoi tout n'est pas arrivé."],
   ]],
   ["Perdre le Wi-Fi", [
     ["phone", "agent", "Coupure", "Une vidéo est à moitié arrivée quand le réseau tombe."],
@@ -481,10 +490,17 @@ const TRIAGE = {
     ["Aucune notification ne s'affiche", "silent"],
     ["Le texte n'est pas dans le presse-papiers", "text"],
     ["La question revient à chaque envoi", "again"],
+    ["L'envoi vers le téléphone ne marche pas", "sending"],
   ] },
   unseen: { ask: "Que répond « hdg-share » ?", to: [
     ["Le service est arrêté", "service"], ["En pause", "paused"], ["Ne reçoit pas", "network"], ["Prêt à recevoir", "path"],
   ] },
+  sending: { ask: "Que montre « hdg-share nearby » ?", to: [
+    ["Aucun appareil", "nobody"], ["Le téléphone, non approuvé", "stranger"], ["Le téléphone, approuvé", "refused"],
+  ] },
+  nobody: { end: "LocalSend est-il à l'écran du téléphone ?", why: "Rien ne le réveille à distance. S'il est ouvert, la cause est la même que dans l'autre sens : réseau, pare-feu, VPN ou isolation du Wi-Fi.", run: "hdg-share nearby\nhdg-share doctor" },
+  stranger: { end: "Le désigner par son empreinte", why: "Un nom ne suffit que pour un téléphone approuvé. Il le devient quand il envoie quelque chose et que vous répondez « Approuver ».", run: "hdg-share send --to 4F2A91C0 photo.jpg" },
+  refused: { end: "La réponse est sur le téléphone", why: "Il faut y accepter l'envoi, dans les cinq minutes. Un code PIN réglé dans LocalSend empêche aussi l'envoi : le retirer. La commande dit la raison exacte.", run: "hdg-share send photo.jpg" },
   service: { end: "Le service n'est pas en marche", why: "Il n'est pas activé d'office. Cette commande le démarre, maintenant et à chaque session.",
     run: "systemctl --user enable --now hdg-share-agent.service\njournalctl --user -u hdg-share-agent.service -n 20" },
   paused: { end: "La réception est suspendue", why: "La pause survit à un redémarrage.", run: "hdg-share resume" },
@@ -548,7 +564,12 @@ const COMMANDS = [
   ["hdg-share accept", "Accepte l'envoi qui attend, cette fois seulement", "oui demande répondre"],
   ["hdg-share approve", "Accepte cet envoi et les suivants du même téléphone", "oui demande répondre confiance"],
   ["hdg-share refuse", "Refuse l'envoi qui attend", "non demande répondre"],
-  ["hdg-share cancel 1", "Interrompt un envoi en cours", "arrêter annuler"],
+  ["hdg-share send photo.jpg", "Envoie au téléphone approuvé, et attend la fin", "envoyer fichier dossier"],
+  ["hdg-share send --clipboard", "Lui envoie le texte du presse-papiers", "envoyer copier lien texte"],
+  ["hdg-share send --to 4F2A91C0 photo.jpg", "Envoie à un appareil précis, par son nom ou son empreinte", "envoyer choisir inconnu"],
+  ["hdg-share nearby", "Appareils visibles, à qui l'on peut envoyer", "chercher liste téléphones envoyer"],
+  ["hdg-share ui photo.jpg", "Fenêtre avec un fichier prêt à partir", "envoyer interface gestionnaire"],
+  ["hdg-share cancel 1", "Interrompt un envoi en cours, dans un sens ou dans l'autre", "arrêter annuler"],
   ["hdg-share devices", "Téléphones approuvés", "appareils liste"],
   ["hdg-share forget Pixel", "Retire un téléphone", "supprimer oublier révoquer appareil"],
   ["hdg-share files", "Derniers fichiers reçus", "historique liste"],

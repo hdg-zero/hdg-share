@@ -4,12 +4,12 @@ import "../components"
 import "../services"
 import "../theme"
 
-// Envoi en cours.
+// Envoi en cours, reçu ou émis.
 ColumnLayout {
     id: root
 
-    property var transfer: ({ id: 0, device: "", file: "", files: 0, files_done: 0, size: 0, done: 0 })
-    readonly property real progress: transfer.size > 0 ? Math.min(1, transfer.done / transfer.size) : 1
+    property var transfer: ({ id: 0, outgoing: false, waiting: false, device: "", file: "", files: 0, files_done: 0, size: 0, done: 0 })
+    readonly property real progress: transfer.size > 0 ? Math.min(1, transfer.done / transfer.size) : transfer.waiting ? 0 : 1
 
     Layout.fillWidth: true
     spacing: Theme.spacingSm
@@ -28,7 +28,7 @@ ColumnLayout {
 
             UiText {
                 Layout.fillWidth: true
-                text: root.transfer.file || qsTr("En attente du premier fichier")
+                text: root.transfer.file || (root.transfer.outgoing ? qsTr("Un texte") : qsTr("En attente du premier fichier"))
                 elide: Text.ElideMiddle
                 font.pixelSize: Theme.fontSizeName
             }
@@ -36,8 +36,9 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: [
                     root.transfer.device,
-                    qsTr("%1 sur %2").arg(Format.size(root.transfer.done)).arg(Format.size(root.transfer.size)),
-                    ...(root.transfer.files > 1 ? [qsTr("%1/%2 fichiers").arg(root.transfer.files_done).arg(root.transfer.files)] : [])
+                    root.transfer.waiting ? qsTr("en attente d'une réponse")
+                        : qsTr("%1 sur %2").arg(Format.size(root.transfer.done)).arg(Format.size(root.transfer.size)),
+                    ...(root.transfer.files > 1 && !root.transfer.waiting ? [qsTr("%1/%2 fichiers").arg(root.transfer.files_done).arg(root.transfer.files)] : [])
                 ].join(" · ")
                 muted: true
                 font.pixelSize: Theme.fontSizeSmall
