@@ -21,18 +21,26 @@ Singleton {
     readonly property var requests: state?.requests ?? []
     readonly property var transfers: state?.transfers ?? []
     readonly property var devices: state?.devices ?? []
+    readonly property var nearby: state?.nearby ?? []
+    readonly property var sent: state?.sent ?? []
     readonly property var history: state?.history ?? []
     readonly property var problems: state?.problems ?? []
 
     readonly property string program: Quickshell.env("HDG_SHARE_PROGRAM") || "hdg-share"
     readonly property string unit: "hdg-share-agent.service"
     property int lastId: 0
+    // Ce qu'il faut faire d'une réponse, par numéro de demande.
+    property var waiting: ({})
 
-    function request(method, params) {
+    // `answered`, facultatif, reçoit l'erreur, ou `null` si la demande a abouti.
+    function request(method, params, answered) {
         if (!socket.connected) {
             return;
         }
         socket.write(JSON.stringify({ id: ++lastId, method: method, params: params }) + "\n");
+        if (answered) {
+            waiting[lastId] = answered;
+        }
         socket.flush();
     }
 
@@ -41,9 +49,14 @@ Singleton {
         if (message.type === "state") {
             state = message.state;
             ready = true;
-        } else if (message.error) {
+            return;
+        }
+        if (message.error) {
             tell(message.error);
         }
+        const answered = waiting[message.id];
+        delete waiting[message.id];
+        answered?.(message.error);
     }
 
     function tell(message) {
@@ -88,6 +101,7 @@ Singleton {
                 root.request("subscribe");
             } else {
                 root.state = null;
+                root.waiting = {};
                 retry.start();
             }
         }

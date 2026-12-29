@@ -10,7 +10,8 @@ import "../theme"
 Page {
     id: root
 
-    readonly property bool quiet: Agent.requests.length + Agent.transfers.length + Agent.history.length === 0
+    readonly property var transfers: Agent.transfers.filter(transfer => !transfer.outgoing)
+    readonly property bool quiet: Agent.requests.length + transfers.length + Agent.history.length === 0
 
     signal asked(string view)
 
@@ -98,19 +99,11 @@ Page {
         }
 
         Section {
-            visible: Agent.transfers.length > 0
+            visible: root.transfers.length > 0
             title: qsTr("En cours")
             spacing: Theme.spacingMd
 
-            Repeater {
-                model: ScriptModel { values: Agent.transfers.map(transfer => transfer.id) }
-
-                TransferCard {
-                    required property int modelData
-                    readonly property var live: Agent.transfers.find(transfer => transfer.id === modelData)
-                    onLiveChanged: if (live) transfer = live
-                }
-            }
+            TransferList { transfers: root.transfers }
         }
 
         Section {

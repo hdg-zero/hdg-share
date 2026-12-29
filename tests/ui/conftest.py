@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "e2e"))
 
-from lab import PROGRAM, ROOT, Lab, Networks, Phone, as_user, until  # noqa: E402
+from lab import PROGRAM, ROOT, Lab, Networks, Receiver, as_user, until  # noqa: E402
 
 CAPTURES = Path(os.environ.get("CAPTURES", ROOT / "target/captures"))
 MOUSE = ROOT / "target/e2e/souris"
@@ -79,9 +79,11 @@ class Desk:
     def shown(self):
         return '"app_id": "hdg-share"' in self.tool("swaymsg", "-t", "get_tree")
 
-    def open(self):
-        self.window = self.lab.start("fenetre", [PROGRAM, "ui"])
-        until(self.shown, within=30, what="fenêtre")
+    def open(self, *files):
+        self.window = self.lab.start("fenetre", [PROGRAM, "ui", *files])
+        # Une erreur de chargement se dit tout de suite.
+        until(lambda: self.shown() or "Failed to load" in self.log.read_text(), within=30, what="fenêtre")
+        self.check()
         time.sleep(1)
 
     def keys(self, *keys):
@@ -153,7 +155,7 @@ def desk(lab, request):
 def scene(desk, lab, tmp_path):
     """Un téléphone approuvé, quelques fichiers reçus, un second réseau connu."""
     lab.start_agent()
-    phone = Phone(lab, tmp_path, "Pixel 9")
+    phone = Receiver(lab, tmp_path, "Pixel 9")
     phone.approve()
     lab.cli("files", "--clear")
     for name, size in {"Plan du jardin.pdf": 480_000, "IMG_20261228_141503.jpg": 3_400_000, "notes.txt": 900}.items():
