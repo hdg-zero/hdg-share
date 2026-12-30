@@ -1,23 +1,38 @@
 //! Appareils visibles, à qui l'on peut envoyer. Chacun a prouvé qu'il détient le certificat qu'il annonce. Rien
-//! ne les surveille : une recherche écarte ceux qui se taisent.
+//! ne les surveille : une recherche retrouve ceux qui sont là, et écarte ceux qui se taisent.
+//!
+//! L'annonce ne suffit pas à trouver un téléphone : beaucoup de bornes Wi-Fi et d'économies d'énergie retiennent la
+//! multidiffusion. Une recherche frappe donc aussi aux adresses connues, puis à toutes celles du réseau, comme
+//! LocalSend.
 
 use std::{
     net::{Ipv4Addr, SocketAddrV4},
+    rc::Rc,
     time::{Duration, Instant},
 };
 
 use anyhow::Context as _;
+use futures_util::{StreamExt as _, stream};
+use tokio::task::spawn_local;
 use tokio_util::sync::CancellationToken;
 
-use super::{Agent, messages};
+use super::{Agent, messages, network::Network};
 use crate::{
     model,
-    protocol::{client::Target, dto::Device},
+    protocol::{
+        PORT,
+        client::{self, Target},
+        dto::Device,
+    },
     text,
 };
 
-/// Au-delà, un appareil dont on n'a pas de nouvelles est oublié à la recherche suivante.
+/// Au-delà, un appareil dont on n'a pas de nouvelles est oublié à la recherche suivante, sauf s'il y répond.
 const SILENT: Duration = Duration::from_secs(30);
+/// Tant que quelqu'un répond, délai entre deux parcours de toutes les adresses d'un réseau.
+const SWEEP: Duration = Duration::from_secs(60);
+/// Adresses essayées à la fois.
+const MAX_KNOCKS: usize = 128;
 /// Un inconnu ne peut pas remplir la liste au point d'en chasser les autres.
 const MAX_DEVICES: usize = 64;
 
@@ -67,9 +82,69 @@ impl Agent {
         self.touch();
     }
 
-    pub(super) fn forget_silent(&self) {
+    /// Cherche les appareils des réseaux ouverts, une recherche à la fois sur chacun. Seulement à la demande de
+    /// l'utilisateur : le service au repos ne cherche personne.
+    pub(super) fn search(self: &Rc<Self>) {
+        self.announce();
+        for network in self.connected.borrow().iter() {
+            let stations = self.stations.borrow();
+            let Some(station) = stations.get(&network.key).filter(|station| station.listening) else {
+                continue;
+            };
+            let (searching, closed) = (station.searching.clone(), station.listener.clone());
+            if searching.replace(true) {
+                continue;
+            }
+            let known: Vec<_> = self.nearby.borrow().values().map(|device| device.address).collect();
+            let (agent, network) = (self.clone(), network.clone());
+            spawn_local(async move {
+                tokio::select! {
+                    () = closed.cancelled() => {}
+                    () = agent.look_around(&network, known) => {}
+                }
+                searching.set(false);
+            });
+        }
+        // Leur adresse vient d'être retenue : ceux qui sont encore là reviennent aussitôt.
         self.nearby.borrow_mut().retain(|_, device| device.seen.elapsed() < SILENT);
         self.touch();
+    }
+
+    /// D'abord aux adresses connues. Si personne n'y répond, ou de temps en temps, à toutes celles du réseau.
+    async fn look_around(&self, network: &Network, known: Vec<SocketAddrV4>) {
+        let start = Instant::now();
+        self.knock(network, known.into_iter().filter(|address| network.contains(*address.ip()))).await;
+        let answered: Vec<_> = {
+            let nearby = self.nearby.borrow();
+            let seen = nearby.values().filter(|device| device.network == network.key && device.seen >= start);
+            seen.map(|device| *device.address.ip()).collect()
+        };
+        {
+            let mut stations = self.stations.borrow_mut();
+            let Some(station) = stations.get_mut(&network.key) else { return };
+            if !answered.is_empty() && station.swept.is_some_and(|date| date.elapsed() < SWEEP) {
+                return;
+            }
+            station.swept = Some(start);
+        }
+        let others = network.neighbours().filter(|ip| !answered.contains(ip));
+        self.knock(network, others.map(|ip| SocketAddrV4::new(ip, PORT))).await;
+    }
+
+    /// Se présente à chaque adresse, et retient les appareils qui répondent.
+    async fn knock(&self, network: &Network, addresses: impl IntoIterator<Item = SocketAddrV4>) {
+        let local = self.presentation();
+        stream::iter(addresses)
+            .for_each_concurrent(MAX_KNOCKS, async |address| {
+                let found = client::find(&self.identity, &local, &network.interface, address).await;
+                if let Ok(device) = found
+                    && device.fingerprint != self.identity.fingerprint
+                {
+                    self.contacted(*address.ip());
+                    self.met(*address.ip(), &device);
+                }
+            })
+            .await;
     }
 
     /// Oublie les appareils d'un réseau quitté, ou tous : en pause, ce poste ne cherche plus personne.

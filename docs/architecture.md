@@ -115,9 +115,14 @@ sequenceDiagram
   participant S as hdg-share
   participant T as Téléphone
   U->>S: vue Envoi, « send » ou « nearby »
-  S->>T: annonce UDP
-  T->>S: je suis « Pixel », en TLS
-  Note over S: certificat = empreinte annoncée,<br>sinon l'appareil n'est pas listé
+  par ceux qui entendent
+    S->>T: annonce UDP
+    T->>S: je suis « Pixel », en TLS
+  and les autres
+    S->>T: je suis « Bureau », en TLS, à chaque adresse
+    T-->>S: « Pixel »
+  end
+  Note over S: seul un appareil qui prouve<br>son certificat est listé
   U->>S: ces fichiers, à cette empreinte
   S->>T: connexion TLS, coupée si le certificat est un autre
   S->>T: prepare-upload : noms, tailles, types
@@ -129,7 +134,8 @@ sequenceDiagram
 ```
 
 - **Le service envoie, pas la fenêtre.** Elle peut se fermer pendant l'envoi. Il a déjà l'identité, les réseaux choisis et la liste des appareils.
-- **La liste ne se rafraîchit que si on la regarde.** Aucune minuterie au repos : la fenêtre cherche toutes les 10 s quand la vue est à l'écran, `send` et `nearby` une fois. Un appareil muet depuis 30 s est oublié à la recherche suivante.
+- **La liste ne se rafraîchit que si on la regarde.** Aucune minuterie au repos : la fenêtre cherche toutes les 10 s quand la vue est à l'écran, puis toutes les 30 s après une minute ; `send` et `nearby` une fois. Un appareil muet depuis 30 s, et qui ne répond pas à son adresse, est oublié.
+- **L'annonce ne suffit pas.** Des bornes Wi-Fi et des téléphones retiennent la multidiffusion. Une recherche se présente donc aussi aux adresses déjà connues, puis aux 254 du réseau : quand personne ne répond, et au plus une fois par minute sinon. C'est ce que fait LocalSend. Seuls les réseaux choisis sont parcourus, et ces connexions sortantes traversent un pare-feu qui bloque l'entrée.
 - **Une ancienne version de LocalSend** ne montre pas son certificat en se présentant. Le service l'appelle alors, et ne la retient que si elle le prouve.
 - **La lecture suit le réseau** : morceaux de 256 Kio, quatre en mémoire au plus.
 - **Un fichier part tel qu'il était au moment du choix.** S'il raccourcit ou disparaît, la requête est rompue, pour que le téléphone ne garde pas un début de fichier, et les autres partent quand même.

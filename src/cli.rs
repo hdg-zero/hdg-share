@@ -28,7 +28,7 @@ use crate::{
 };
 
 /// Les annonces d'une recherche s'étalent sur 2,6 s.
-const SEARCH: Duration = Duration::from_secs(3);
+const SEARCH: Duration = Duration::from_secs(4);
 /// Un téléphone que l'on sort de sa poche met plus de temps à se montrer.
 const APPEARANCE: Duration = Duration::from_secs(10);
 /// Chiffres d'empreinte demandés pour désigner un appareil qui n'est pas approuvé : ceux que l'on affiche.

@@ -149,10 +149,10 @@ pub(super) fn server(identity: &Identity) -> Result<ServerConfig, Error> {
     Ok(config)
 }
 
-/// Client qui n'accepte que l'appareil dont l'empreinte est `expected`.
-pub(super) fn client(identity: &Identity, expected: &str) -> Result<ClientConfig, Error> {
+/// Client qui n'accepte que l'appareil dont l'empreinte est `expected`, ou n'importe lequel sans elle.
+pub(super) fn client(identity: &Identity, expected: Option<&str>) -> Result<ClientConfig, Error> {
     let provider = Arc::new(aws_lc_rs::default_provider());
-    let peer = Arc::new(Peer { provider: provider.clone(), expected: Some(expected.to_owned()) });
+    let peer = Arc::new(Peer { provider: provider.clone(), expected: expected.map(str::to_owned) });
     let mut config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()?
         .dangerous()

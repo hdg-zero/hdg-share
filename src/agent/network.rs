@@ -27,6 +27,13 @@ impl Network {
         let mask = u32::MAX.checked_shl(32 - u32::from(self.prefix.min(32))).unwrap_or(0);
         ip.to_bits() & mask == self.address.to_bits() & mask
     }
+
+    /// Les autres adresses du réseau, ou les 254 les plus proches s'il est plus grand.
+    pub(super) fn neighbours(&self) -> impl Iterator<Item = Ipv4Addr> + use<> {
+        let own = self.address.to_bits();
+        let hosts = u32::MAX.checked_shr(u32::from(self.prefix.max(24))).unwrap_or(0);
+        ((own & !hosts) + 1..own | hosts).filter(move |ip| *ip != own).map(Ipv4Addr::from_bits)
+    }
 }
 
 type Properties = HashMap<String, OwnedVariant>;
@@ -209,6 +216,26 @@ mod tests {
             ),
             (path("point"), object("AccessPoint", vec![("RsnFlags", rsn.into())])),
         ])
+    }
+
+    #[test]
+    fn neighbours_are_the_other_addresses() {
+        let network = |address: &str, prefix| Network {
+            key: String::new(),
+            name: String::new(),
+            wifi: true,
+            open: false,
+            interface: String::new(),
+            address: address.parse().unwrap(),
+            prefix,
+        };
+        let count = |address, prefix| network(address, prefix).neighbours().count();
+        let near: Vec<_> = network("192.168.1.2", 29).neighbours().map(|ip| ip.octets()[3]).collect();
+        assert_eq!(near, [1, 3, 4, 5, 6]);
+        assert_eq!(count("192.168.1.20", 24), 253);
+        assert!(network("10.1.2.3", 8).neighbours().all(|ip| ip.octets()[..3] == [10, 1, 2]));
+        assert_eq!(count("10.1.2.3", 8), 253);
+        assert_eq!((count("10.0.0.1", 32), count("255.255.255.254", 24)), (0, 253));
     }
 
     #[test]

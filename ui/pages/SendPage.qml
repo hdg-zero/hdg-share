@@ -84,13 +84,19 @@ Page {
         onAccepted: root.addUrls([selectedFolder])
     }
 
-    // Rien n'est cherché quand la page n'est pas à l'écran.
+    // Rien n'est cherché quand la page n'est pas à l'écran. Après une minute, une page laissée ouverte cherche moins.
     Timer {
-        interval: 10000
+        property int searches: 0
+
+        interval: searches > 6 ? 30000 : 10000
         running: root.shown && Agent.receiving
         repeat: true
         triggeredOnStart: true
-        onTriggered: Agent.request("announce")
+        onRunningChanged: searches = 0
+        onTriggered: {
+            searches++;
+            Agent.request("announce");
+        }
     }
 
     ScrollColumn {
@@ -236,7 +242,7 @@ Page {
                 visible: Agent.nearby.length === 0
                 Layout.fillWidth: true
                 text: Agent.paused ? qsTr("En pause, cet ordinateur ne cherche personne.")
-                    : Agent.receiving ? qsTr("Personne pour l'instant. Ouvrez LocalSend sur le téléphone : il apparaît ici.")
+                    : Agent.receiving ? qsTr("Personne pour l'instant. Ouvrez LocalSend sur le téléphone et gardez-le à l'écran : il apparaît ici.")
                     : qsTr("Aucun réseau choisi : cet ordinateur ne cherche personne.")
                 muted: true
                 wrapMode: Text.Wrap

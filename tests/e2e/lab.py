@@ -421,8 +421,9 @@ class Phone:
 class Receiver(Phone):
     """Téléphone écrit à la main qui reçoit, bien ou mal. `accept` et `store` se remplacent pour le faire mal."""
 
-    def __init__(self, lab, folder, name="Pixel", space="tel1", shown=None):
+    def __init__(self, lab, folder, name="Pixel", space="tel1", shown=None, port=PORT):
         super().__init__(lab, folder, name, space)
+        self.port = port
         self.requests, self.offers, self.received = [], [], {}
         # Ce qu'il annonce, si ce n'est pas son vrai certificat.
         self.shown = shown or self.fingerprint
@@ -432,7 +433,7 @@ class Receiver(Phone):
         context.load_cert_chain(self.certificate, self.key)
         self.listener = lab.networks.socket(space)
         self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.listener.bind(("0.0.0.0", PORT))
+        self.listener.bind(("0.0.0.0", port))
         self.listener.listen(16)
         receiver = self
 
@@ -494,11 +495,12 @@ class Receiver(Phone):
 
     def show(self, to=PC, **changes):
         """Se montre, comme LocalSend en réponse à une recherche."""
-        info = {"fingerprint": self.shown, **changes}
+        info = {"fingerprint": self.shown, "port": self.port, **changes}
         return self.post("register", self.info(**info), self.open(to))
 
     def routes(self):
-        return [route for route, _ in self.requests]
+        """Ce qui lui a été demandé, hors présentations : une recherche en fait à tout moment."""
+        return [route for route, _ in self.requests if route != "register"]
 
     def names(self):
         return {file["fileName"]: file for file in self.offers[-1]["files"].values()}

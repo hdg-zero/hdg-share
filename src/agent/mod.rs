@@ -321,7 +321,7 @@ impl Agent {
                 }
             }
             Action::ClearHistory => self.store.borrow_mut().clear_history()?,
-            Action::Announce => self.announce(),
+            Action::Announce => self.search(),
             Action::Send { device, confirmed, content } => {
                 transfer = Some(self.send(&device, confirmed, content).await?);
             }

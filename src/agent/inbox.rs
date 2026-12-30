@@ -514,6 +514,7 @@ impl Receiver for Rc<Agent> {
         if self.store.borrow().paused() {
             return refuse(StatusCode::FORBIDDEN, "La réception est en pause sur l'ordinateur");
         }
+        self.met(peer.ip, &offer.info);
         let name = text::device_name(&offer.info.alias);
         let approved = self.store.borrow().device(fingerprint).is_some();
         if !approved && !self.ask(peer, fingerprint, &name, &offer).await? {

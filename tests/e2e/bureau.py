@@ -129,7 +129,10 @@ class Desktop(dbus.service.Object):
 
     def __init__(self, bus):
         super().__init__()
+        self.bus = bus
         self.names = []
+        # Ce que l'utilisateur choisira dans le sélecteur de fichiers. Rien : il annule.
+        self.choice = []
         for path in ("/org/freedesktop/systemd1", "/org/freedesktop/portal/desktop", "/org/freedesktop/FileManager1"):
             self.add_to_connection(bus, path)
         for name in ("org.freedesktop.systemd1", "org.freedesktop.portal.Desktop", "org.freedesktop.FileManager1"):
@@ -150,6 +153,24 @@ class Desktop(dbus.service.Object):
     def OpenURI(self, _parent, uri, _options):
         tell(event="lien", uri=str(uri))
         return dbus.ObjectPath("/org/freedesktop/portal/desktop/request/1")
+
+    @dbus.service.method(PROPERTIES, in_signature="ss", out_signature="v")
+    def Get(self, _interface, _name):
+        return dbus.UInt32(4)
+
+    @dbus.service.method("org.freedesktop.portal.FileChooser", in_signature="ssa{sv}", out_signature="o")
+    def OpenFile(self, _parent, title, options):
+        request = "/org/freedesktop/portal/desktop/request/2"
+        tell(event="sélecteur", title=str(title), directory=bool(options.get("directory")),
+             multiple=bool(options.get("multiple")))
+        GLib.timeout_add(100, self.chosen, request)
+        return dbus.ObjectPath(request)
+
+    def chosen(self, request):
+        message = dbus.lowlevel.SignalMessage(request, "org.freedesktop.portal.Request", "Response")
+        uris = dbus.Array([dbus.String(uri) for uri in self.choice], signature="s")
+        message.append(dbus.UInt32(0 if self.choice else 1), {"uris": uris}, signature="ua{sv}")
+        self.bus.send_message(message)
 
     @dbus.service.method("org.freedesktop.FileManager1", in_signature="ass")
     def ShowItems(self, uris, _startup):
@@ -184,6 +205,8 @@ def main():
                 network.changed(f"{NM}.AccessPoint", {"Strength": dbus.Byte(50)})
             case ["bouton", number, key]:
                 notifications.ActionInvoked(number, key)
+            case ["choix", uris]:
+                desktop.choice = uris
             case ["serveur", True]:
                 notifications.owned = dbus.service.BusName(Notifications.NAME, bus)
             case ["serveur", False]:

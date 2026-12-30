@@ -53,6 +53,8 @@ Un dossier garde ses sous-dossiers. Les liens symboliques qu'il contient ne sont
 | **Jamais approuvé** | Demande une seconde pression dans la fenêtre, ou son empreinte en ligne de commande. Lui envoyer ne l'approuve pas |
 | **Même nom qu'un appareil approuvé** | Signalé. Il n'a pas le même certificat : ce n'est pas lui |
 
+Le téléphone doit avoir LocalSend ouvert, à l'écran. L'ordinateur va alors le chercher lui-même, même si le Wi-Fi retient les annonces. S'il reste absent, `hdg-share doctor --phone ADRESSE` dit pourquoi, avec l'adresse IP qu'affiche LocalSend.
+
 La liste ne montre que des appareils vus sur un réseau choisi, et qui ont prouvé leur certificat. En pause, elle est vide ; un envoi déjà commencé se termine.
 
 > Un texte ne se donne jamais en argument : il serait visible des autres programmes et de l'historique du terminal. Le faire passer par l'entrée standard, avec `-`.
@@ -94,7 +96,7 @@ La liste ne montre que des appareils vus sur un réseau choisi, et qui ont prouv
 | `hdg-share send [--to APPAREIL] FICHIER…` | Envoie, et attend la fin. `Ctrl+C` interrompt, des deux côtés |
 | `hdg-share send --clipboard` | Envoie le texte du presse-papiers |
 | `… \| hdg-share send -` | Envoie un texte lu sur l'entrée standard, 1 Mio au plus |
-| `hdg-share nearby` | Cherche les appareils visibles pendant 3 secondes |
+| `hdg-share nearby` | Cherche les appareils visibles pendant 4 secondes |
 | `hdg-share cancel ENVOI` | Interrompt un envoi en cours, reçu ou émis |
 | `hdg-share devices` | Téléphones approuvés |
 | `hdg-share forget APPAREIL` | Retire un téléphone, par son nom ou le début de son empreinte |
